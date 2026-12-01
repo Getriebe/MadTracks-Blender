@@ -44,10 +44,9 @@ class VertexGroup:
 	def __calculate_offset(name, format_specifier_list):
 		offset_dict = {}
 		offset = 0
-		for i, format in enumerate(Mesh.FormatList):
-			if i not in format_specifier_list:
-				continue
-			
+		# Vertex data is stored in the order of the specifiers, which is not always ascending
+		for format_specifier in format_specifier_list:
+			format = Mesh.FormatList[format_specifier]
 			offset_dict[format[2]] = (offset, format[1])
 			offset += format[1]
 		if name not in offset_dict:
