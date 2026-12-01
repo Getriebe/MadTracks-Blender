@@ -332,8 +332,11 @@ class LDOImport:
 				# Indices / Faces & UV Maps
 				has_uv_maps = []
 				for i in range(4):
-					b = mesh.has_vertex_data("Textcoord{}uv".format(i))
-					if b: has_uv_maps.append(i)
+					uv_name = "Textcoord{}uv".format(i)
+					if mesh.has_vertex_data(uv_name):
+						has_uv_maps.append(uv_name)
+					elif i == 0 and mesh.has_vertex_data("Textcoord0uvw"): # Some models store the base UVs as UVW, W is unused
+						has_uv_maps.append("Textcoord0uvw")
 				
 				uv_maps = []
 				for _ in has_uv_maps:
@@ -351,9 +354,8 @@ class LDOImport:
 						
 						for uv_map_num in range(len(has_uv_maps)):
 							for uv_loop in range(3):
-								uv = mesh.vertex_groups[index_list[uv_loop]].get_value("Textcoord{}uv".format(has_uv_maps[uv_map_num]), mesh.vertex_format)
-								uv.y = 1.0 - uv.y
-								face.loops[uv_loop][uv_maps[uv_map_num]].uv = uv
+								uv = mesh.vertex_groups[index_list[uv_loop]].get_value(has_uv_maps[uv_map_num], mesh.vertex_format)
+								face.loops[uv_loop][uv_maps[uv_map_num]].uv = (uv.x, 1.0 - uv.y)
 				
 				# Convert axis
 				bmesh.ops.transform(bm, matrix=ldo.axis_conversion_matrix, space=object.matrix_world, verts=bm.verts)

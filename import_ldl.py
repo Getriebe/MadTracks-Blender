@@ -154,8 +154,8 @@ class LDLImport:
 			mesh_candidates = list(instance.children)
 			for child in mesh_candidates:
 				if len(child.children) > 0:
-					extension = [c for c in child.children if c.data is not None]
-					mesh_candidates.extend(sorted(extension, key=mesh_sort_key))
+					# Keep empties while walking the hierarchy, they may have meshes as children
+					mesh_candidates.extend(sorted(child.children, key=mesh_sort_key))
 			mesh_candidates = [c for c in mesh_candidates if c.data is not None]
 			
 			print("LDL: Applying lightmap " + name + " to object " + instance_collection.name)
