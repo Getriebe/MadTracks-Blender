@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import bpy, bmesh, mathutils
-import time, os, io
+import time, os
 
 from . import ldo, utils, compat
+
+def clamp(val, minv, maxv):
+	return min(max(val, minv), maxv)
+
+def color_to_bytes(color): # RGB 0-1 -> RGBA 0-255
+	return tuple(round(clamp(c, 0.0, 1.0) * 255) for c in color[:3]) + (255,)
 
 def image_base_name(image):
 	"""Texture name as stored in the game: file name without extension"""
@@ -12,137 +18,6 @@ def image_base_name(image):
 		name = utils.remove_dot_suffix(image.name) # e.g. 'wood.dds.001'
 	return os.path.splitext(name)[0]
 
-class MaterialExport:
-	def write(file, instance):
-		utils.write_string(file, instance.name)
-		utils.write_u32(file, instance.flags)
-		
-		if (instance.flags & ldo.Material.FLAG_COLORED1):
-			utils.write_color(file, instance.color1)
-			
-		if (instance.flags & ldo.Material.FLAG_COLORED2):
-			utils.write_color(file, instance.color2)
-			
-		if (instance.flags & ldo.Material.FLAG_REFLECTIVE):
-			utils.write_float(file, instance.reflectivity)
-			
-		if (instance.flags & ldo.Material.FLAG_TEXTURED):   
-			utils.write_string(file, instance.texture)
-			
-		if (instance.flags & ldo.Material.FLAG_EMISSIVE):
-			utils.write_float(file, instance.emissive_strength)
-			
-		if (instance.flags & ldo.Material.FLAG_REFLECTMAP):
-			utils.write_float(file, instance.specularity)
-			utils.write_string(file, instance.specmap)
-
-class VertexGroupExport:
-	def write(file, instance, format_specifiers):
-		data_pointer = 0
-		for format_specifier in format_specifiers:
-			format = ldo.Mesh.FormatList[format_specifier]
-			if format[2] == "Color": # Write int, not float
-				for i in range(4):
-					utils.write_u8(file, instance.vertex_data[data_pointer + i])
-				data_pointer += 4
-			else: # Always floats
-				for i in range(format[1]):
-					utils.write_float(file, instance.vertex_data[data_pointer + i])
-				data_pointer += format[1]
-
-class IndexGroupExport:
-	def write(file, instance, old_version):
-		utils.write_u32(file, (instance.material_index, len(instance.indices)))
-		
-		write_func = utils.write_u16 if not old_version else utils.write_u32
-		for indices in instance.indices:
-			write_func(file, (indices[0], indices[1], indices[2]))
-
-class MeshExport:
-	def write(file, instance, old_version):
-		num_faces = ldo.Mesh.calculate_num_faces(instance.index_groups)
-		vertex_groups_size = ldo.Mesh.calculate_vertex_group_size(instance.vertex_format)
-		utils.write_u32(file, (len(instance.vertex_groups), num_faces, vertex_groups_size, instance.flags))
-		utils.write_vector4(file, instance.bounds)
-		utils.write_u32(file, instance.mesh_ID)
-		utils.write_u8(file, len(instance.vertex_format))
-		
-		for vertex_format_specifier in instance.vertex_format:
-			utils.write_u8(file, vertex_format_specifier)
-		
-		for vertex_group in instance.vertex_groups:
-			VertexGroupExport.write(file, vertex_group, instance.vertex_format)
-		
-		utils.write_u32(file, len(instance.index_groups))
-		for index_group in instance.index_groups:
-			IndexGroupExport.write(file, index_group, old_version)
-
-class NodeExport:   
-	def write(file, instance):
-		if len(instance.node_name) > ldo.Node.MASK_NAMELENGTH:
-			raise Exception("Name is too long to fit in flags of hierarchy node")
-		
-		# Set name length in flags
-		name_len = 0 if instance.node_name == "No Name" else len(instance.node_name)
-		instance.flags |= name_len & ldo.Node.MASK_NAMELENGTH
-		
-		utils.write_u8(file, (instance.flags, len(instance.children)))
-		
-		translate_type = instance.flags & ldo.Node.MASK_TRANSLATETYPE
-		if translate_type != 0:
-			matrix = instance.translation
-			if translate_type == 0x0040:
-				utils.write_vector3(file, matrix.to_translation())
-			elif translate_type == 0x0080:
-				utils.write_matrix_4x4(file, matrix)
-		
-		utils.write_u32(file, (instance.child_ID, instance.parent_ID))
-		if instance.node_name != "No Name":
-			utils.write_string(file, instance.node_name, extra=False)
-		for child in instance.children:
-			NodeExport.write(file, child)
-
-class AtomicExport:
-	def write(file, instance, old_version):
-		if not old_version: 
-			utils.write_u16(file, (len(instance.meshes), len(instance.materials)))
-			utils.write_u8(file, (instance.end_of_file, instance.is_animated))
-		else:
-			utils.write_u32(file, (len(instance.meshes), len(instance.materials)))
-		
-		utils.write_vector4(file, instance.bounds)
-		
-		if old_version:
-			utils.write_u8(file, 0)
-		
-		for material in instance.materials:
-			MaterialExport.write(file, material)
-		
-		for mesh in instance.meshes:
-			MeshExport.write(file, mesh, old_version)
-			
-		NodeExport.write(file, instance.hierarchy)
-	
-class ObjectExport:
-	def write(instance, path, old_version):
-		file = io.BytesIO() # Build in memory, so a failed export never leaves an incomplete .ldo
-		object_version   = 1
-		atomic_version   = 3 if not old_version else 2
-		mesh_version	 = 2 if not old_version else 1
-		material_version = 3 if not old_version else 2
-		utils.write_u8(file, (object_version, atomic_version, mesh_version, material_version))
-		
-		if not old_version:
-			utils.write_u16(file, len(instance.atomics))
-		else:
-			utils.write_u32(file, len(instance.atomics))
-		
-		for atomic in instance.atomics:
-			AtomicExport.write(file, atomic, old_version)
-
-		with open(path, 'wb') as out:
-			out.write(file.getvalue())
-		
 def calculate_bounds(objects):
 	if not isinstance(objects, bpy.types.bpy_prop_collection):
 		objects = [objects]
@@ -164,14 +39,8 @@ def calculate_bounds(objects):
 	return sphere
 
 class LDOExport:
-	def __init__(self, ldo):
-		self.ldo = ldo
-		
-	def write(self, path, old_version):
-		ObjectExport.write(self.ldo, path, old_version)
-	
 	@staticmethod
-	def from_scene(root_collection):
+	def from_scene(root_collection, old_version=False):
 		scene = bpy.context.scene
 		
 		if len(root_collection.objects) != 0:
@@ -215,7 +84,7 @@ class LDOExport:
 						ldo.debug_print("LDO: Material {} has nodes not enabled".format(material_name))
 						material_flags |= ldo.Material.FLAG_COLORED1
 						col1 = color_input.default_value
-						material_color1 = mathutils.Color((col1[0], col1[1], col1[2]))
+						material_color1 = color_to_bytes(col1)
 					else:
 						color_input = color_input.links[0].from_node
 						if color_input.bl_idname == "ShaderNodeMixRGB": # Color and texture
@@ -224,7 +93,7 @@ class LDOExport:
 							pure_color_input = color_input.inputs["Color2"].links[0].from_node
 							texture_input    = color_input.inputs["Color1"].links[0].from_node
 							col1 = pure_color_input.outputs["Color"].default_value
-							material_color1  = mathutils.Color((col1[0], col1[1], col1[2]))
+							material_color1  = color_to_bytes(col1)
 							material_texture = image_base_name(texture_input.image)
 							# Alpha linked from a texture => blended and flag. "Alpha Clip" node => alpha test and no flag
 							alpha_input = bsdf.inputs["Alpha"]
@@ -233,11 +102,11 @@ class LDOExport:
 						elif color_input.bl_idname == "ShaderNodeRGB": # Just color
 							material_flags |= ldo.Material.FLAG_COLORED1
 							col1 = color_input.outputs["Color"].default_value
-							material_color1 = mathutils.Color((col1[0], col1[1], col1[2]))
+							material_color1 = color_to_bytes(col1)
 						elif color_input.bl_idname == "ShaderNodeTexImage":
 							material_flags  |= ldo.Material.FLAG_COLORED1
 							material_flags  |= ldo.Material.FLAG_TEXTURED
-							material_color1  = mathutils.Color((1.0, 1.0, 1.0))
+							material_color1  = (255, 255, 255, 255)
 							material_texture = image_base_name(color_input.image)
 					
 					material_emissive_strength = None
@@ -438,9 +307,9 @@ class LDOExport:
 						ldo.debug_print("LDO: Saving matrix of object " + object.name)
 						child_node_flags |= 0x0080
 						if me is None:
-							child_node_translation = ldo.inverse_axis_conversion_matrix @ child_loc @ ldo.inverse_axis_conversion_matrix
-						else:
 							child_node_translation = ldo.inverse_axis_conversion_matrix @ child_loc
+						else:
+							child_node_translation = ldo.inverse_axis_conversion_matrix @ child_loc @ ldo.axis_conversion_matrix
 
 					child_node_child_ID = current_mesh_index
 					child_node_parent_ID = 0 # parent is root by default
@@ -470,11 +339,12 @@ class LDOExport:
 			
 			atomics.append(ldo.Atomic(0, 0, calculate_bounds(atomic_collection.objects), atomic_materials, atomic_meshes, hierarchy_root))
 	
-		return LDOExport(ldo.Object(object_name, 1, 3, 2, 3, atomics))
+		versions = (1, 2, 1, 2) if old_version else (1, 3, 2, 3) # object, atomic, mesh, material
+		return ldo.Object(object_name, *versions, atomics)
 
 def export_ldo_file(path, root_collection, old_version=False):
 	time_start = time.perf_counter()
-	ldo_export = LDOExport.from_scene(root_collection)
+	ldo_export = LDOExport.from_scene(root_collection, old_version)
 	ldo.debug_print("LDO: Converting from scene done after {0:.4f}s".format(time.perf_counter() - time_start))
-	ldo_export.write(path, old_version)
+	ldo.write_file(path, ldo_export)
 	ldo.debug_print("LDO: Writing to file done after {0:.4f}s".format(time.perf_counter() - time_start))

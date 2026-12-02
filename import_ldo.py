@@ -1,212 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import bpy, bmesh, mathutils
-import time, os, io
+import time, os
 
-from . import ldo, utils, compat
-
-class MaterialImport:
-	@staticmethod
-	def read(file, old_version):
-		name = utils.read_string(file)
-		flags = utils.read_u32(file)
-		
-		color1  			= utils.read_color(file)  if (flags & ldo.Material.FLAG_COLORED1) 	else None
-		color2  			= utils.read_color(file)  if (flags & ldo.Material.FLAG_COLORED2) 	else None
-		reflectivity		= utils.read_float(file)  if (flags & ldo.Material.FLAG_REFLECTIVE) else None
-		texture 			= utils.read_string(file) if (flags & ldo.Material.FLAG_TEXTURED) 	else None
-		emissive_strength   = utils.read_float(file)  if (flags & ldo.Material.FLAG_EMISSIVE) 	else None
-		
-		specularity = utils.read_float(file)  if (flags & ldo.Material.FLAG_REFLECTMAP) else None
-		specmap 	= utils.read_string(file) if (flags & ldo.Material.FLAG_REFLECTMAP) else None
-		
-		# The new version finds the animation by material name instead
-		animation   = utils.read_string(file) if (old_version and flags & ldo.Material.FLAG_ANIMATED) else None
-		
-		return ldo.Material(
-			name,
-			flags,
-			color1,
-			color2,
-			reflectivity,
-			texture,
-			emissive_strength,
-			specularity,
-			specmap,
-			animation
-		)
-	
-class VertexGroupImport:
-	@staticmethod
-	def read(file, format_specifier_list):
-		vertex_data = []
-		for format_specifier in format_specifier_list:
-			format = ldo.Mesh.FormatList[format_specifier]
-			if format[2] == "Color":
-				vertex_data.extend(utils.read_u8(file, 4))
-			else:
-				vertex_data.extend(utils.read_float(file, format[1]))
-		
-		return ldo.VertexGroup(
-			vertex_data
-		)
-
-class IndexGroupImport:
-	@staticmethod
-	def read(file, old_version):
-		material_index, index_count = utils.read_u32(file, 2)
-		indices = []
-		read_func = utils.read_u16 if not old_version else utils.read_u32
-		for i in range(index_count):
-			indices.append(list(read_func(file, 3)))
-		
-		return ldo.IndexGroup(
-			material_index,
-			indices
-		)
-	
-class MeshImport:
-	@staticmethod
-	def read(file, old_version): 
-		vertex_groups_count, face_count, vertex_groups_size, flags = utils.read_u32(file, 4)
-		
-		bounds = utils.read_vector4(file)
-		mesh_ID = utils.read_u32(file)
-		
-		if old_version and flags & ldo.Mesh.FLAG_PARTICLE: # No geometry, only refers to a particle file
-			return ldo.Mesh(flags, bounds, mesh_ID, [], [], [], utils.read_string(file))
-		
-		vertex_format_count = utils.read_u8(file)
-		
-		vertex_format = []
-		for vertex_format_index in range(vertex_format_count):
-			vertex_format.append(utils.read_u8(file))
-			
-		if vertex_groups_size != ldo.Mesh.calculate_vertex_group_size(vertex_format):
-			raise Exception("Size of vertex groups specified does not match actual size")    
-		
-		vertex_groups = []
-		for vertex_group_index in range(vertex_groups_count):
-			vertex_groups.append(VertexGroupImport.read(file, vertex_format))
-		
-		index_groups_count = utils.read_u32(file)
-		index_groups = []
-		for index_group_index in range(index_groups_count):
-			index_groups.append(IndexGroupImport.read(file, old_version))
-			
-		if face_count != ldo.Mesh.calculate_num_faces(index_groups):
-			raise Exception("Number of faces specified in mesh does not match number of faces read")
-			
-		return ldo.Mesh(
-			flags,
-			bounds,
-			mesh_ID,
-			vertex_format,
-			vertex_groups,
-			index_groups
-		)
-
-class NodeImport:
-	@staticmethod
-	def read(file):
-		flags, child_count = utils.read_u8(file, 2)
-		
-		translate_type = flags & ldo.Node.MASK_TRANSLATETYPE
-		translation = None
-		if (translate_type == 0x0040):
-			translation = mathutils.Matrix.Translation(utils.read_vector3(file))
-		elif (translate_type == 0x0080):
-			translation = utils.read_matrix_4x4(file)
-		else:
-			translation = mathutils.Matrix.Translation((0, 0, 0))
-		
-		child_ID, parent_ID = utils.read_u32(file, 2)
-		name_len = flags & ldo.Node.MASK_NAMELENGTH
-		node_name = "No Name"
-		if (name_len > 0):
-			node_name = utils.read_string(file, name_len)
-		children = []
-		for child_index in range(child_count):
-			children.append(NodeImport.read(file))
-		
-		return ldo.Node(
-			flags,
-			translation,
-			child_ID,
-			parent_ID,
-			node_name,
-			children
-		)
-	
-class AtomicImport:
-	@staticmethod
-	def read(file, old_version):
-		mesh_count     = None
-		material_count = None
-		end_of_file = 0
-		is_animated = 0
-		if not old_version:
-			mesh_count     = utils.read_u16(file)
-			material_count = utils.read_u16(file)
-			end_of_file = utils.read_u8(file)
-			if (end_of_file != 0): # No geometry, nothing follows despite the counts
-				return ldo.Atomic(end_of_file, is_animated, mathutils.Vector((0, 0, 0, 0)), [], [], None)
-			is_animated = utils.read_u8(file)
-		else:
-			mesh_count     = utils.read_u32(file)
-			material_count = utils.read_u32(file)
-			
-		bounds = utils.read_vector4(file)
-		
-		if old_version:
-			is_animated = utils.read_u8(file)
-		
-		materials = []
-		for material_index in range(material_count):
-			materials.append(MaterialImport.read(file, old_version))
-			
-		meshes = []
-		for mesh_index in range(mesh_count):
-			meshes.append(MeshImport.read(file, old_version))
-		
-		hierarchy = NodeImport.read(file)
-		
-		return ldo.Atomic(
-			end_of_file,
-			is_animated,
-			bounds,
-			materials,
-			meshes,
-			hierarchy
-		)
-	
-class ObjectImport:
-	@staticmethod
-	def read(path):
-		with open(path, "rb") as f:
-			file = io.BytesIO(f.read())
-		object_name = os.path.splitext(os.path.basename(path))[0]
-		
-		object_version, atomic_version, mesh_version, material_version = utils.read_u8(file, 4)
-		old_version = (atomic_version == 2 and mesh_version == 1 and material_version == 2)
-		
-		atomic_count = None
-		if not old_version:
-			atomic_count = utils.read_u16(file)
-		else:
-			atomic_count = utils.read_u32(file)
-		
-		atomics = []
-		for atomic_index in range(atomic_count):
-			atomics.append(AtomicImport.read(file, old_version))
-
-		return ldo.Object(
-			object_name,
-			object_version,
-			atomic_version,
-			mesh_version,
-			material_version,
-			atomics
-		)
+from . import ldo, compat
 
 def load_texture(texture_path, name):
 	fullpath = os.path.join(texture_path, name)
@@ -223,8 +19,7 @@ class LDOImport:
 	
 	@staticmethod
 	def from_file(path, version):
-		ldo = ObjectImport.read(path)
-		return LDOImport(ldo)
+		return LDOImport(ldo.read_file(path))
 	
 	def add_to_scene(self, texture_path):
 		scene = bpy.context.scene
@@ -257,13 +52,13 @@ class LDOImport:
 				mtl.use_backface_culling = True
 				bsdf = mtl.node_tree.nodes["Principled BSDF"]
 				
-				color = mathutils.Color((1, 1, 1))
+				color = (255, 255, 255)
 				if flags & ldo.Material.FLAG_COLORED2:
 					color = material.color2
 				elif flags & ldo.Material.FLAG_COLORED1:
 					color = material.color1
 				color_node = mtl.node_tree.nodes.new("ShaderNodeRGB")
-				color_node.outputs["Color"].default_value = [color.r, color.g, color.b, 1.0]
+				color_node.outputs["Color"].default_value = [color[0] / 255.0, color[1] / 255.0, color[2] / 255.0, 1.0]
 				
 				compat.bsdf_input(bsdf, "Roughness").default_value = 0.0
 				compat.bsdf_input(bsdf, "Specular").default_value = 0.0
