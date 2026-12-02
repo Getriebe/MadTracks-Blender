@@ -1,57 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import bpy, bmesh
-import time, os, re, io, struct
+import time, os, re
 
 from . import ldl, utils
 
-class ObjectLightmapImport:
-	@staticmethod
-	def read(file, precision):
-		mesh_count = utils.read_u32(file)
-		name = utils.read_string(file)
-		read_func = utils.read_float16 if precision == 16 else utils.read_float
-		
-		mesh_lightmaps = []
-		for im in range(mesh_count):
-			uv_count = utils.read_u32(file)
-			data = []
-			if uv_count > 0:
-				values = read_func(file, uv_count * 2)
-				data = list(zip(values[0::2], values[1::2]))
-			mesh_lightmaps.append(ldl.MeshLightmap(data))
-			
-			
-		return ldl.ObjectLightmap(name, mesh_lightmaps)
-	
-class LightmapImport:
-	@staticmethod
-	def read_objects(file, precision):
-		object_count = utils.read_u32(file)
-		
-		lightmaps = []
-		for i in range(object_count):
-			lightmaps.append(ObjectLightmapImport.read(file, precision))
-		if file.read(1):
-			raise ValueError("LDL: Unexpected data at the end of the file")
-		
-		return ldl.Lightmap(precision, lightmaps)
-	
-	@staticmethod
-	def read(path):
-		with open(path, "rb") as f:
-			data = f.read()
-		
-		file = io.BytesIO(data)
-		precision = utils.read_u32(file)
-		if precision in (16, 32):
-			try:
-				return LightmapImport.read_objects(file, precision)
-			except (struct.error, IndexError, ValueError):
-				pass # Might be an old version file with 16 or 32 objects
-		
-		# Old version: no precision, starts with the number of objects
-		return LightmapImport.read_objects(io.BytesIO(data), 32)
-	
 def load_texture(texture_path, name):
 	fullpath = texture_path + name
 	texture = None
@@ -67,8 +19,7 @@ class LDLImport:
 	
 	@staticmethod
 	def from_file(path):
-		ldl = LightmapImport.read(path)
-		return LDLImport(ldl)
+		return LDLImport(ldl.read_file(path))
 	
 	def print(self):
 		ldl = self.ldl

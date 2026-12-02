@@ -16,7 +16,12 @@ def read_version():
 	sys.exit("bl_info not found in __init__.py")
 
 def main():
-	files = sorted({p for pat in INCLUDE for p in ROOT.glob(pat) if p.is_file() and p.name not in EXCLUDE})
+	files = set()
+	for pat in INCLUDE:
+		for p in ROOT.glob(pat):
+			if p.is_file() and p.name not in EXCLUDE:
+				files.add(p)
+	files = sorted(files)
 	for f in files:
 		if f.suffix == ".py":
 			try:

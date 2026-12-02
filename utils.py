@@ -98,6 +98,9 @@ def write_i64(file, vals, endian="<"):
 def write_float(file, vals, endian="<"):
     __write(file, vals, "f", endian)
     
+def write_float16(file, vals, endian="<"):
+    __write(file, vals, "e", endian)
+
 def write_double(file, vals, endian="<"):
     __write(file, vals, "d", endian)
     

@@ -118,10 +118,10 @@ This syntax-checks all modules and writes `dist/io_scene_madtracks-<version>.zip
 |---|---|
 | `__init__.py` | Add-on metadata, registration, reloading |
 | `gui.py` | Import/export operators and menu entries |
-| `ldo.py`, `ldl.py` | Data classes that describe the file formats |
-| `import_ldo.py`, `export_ldo.py` | `.ldo` reader/writer and the conversion to and from Blender |
+| `ldo.py`, `ldl.py` | Data classes that describe the file formats, and reading/writing them (no Blender scene access) |
+| `import_ldo.py`, `export_ldo.py` | Conversion between the `.ldo` data classes and the Blender scene |
 | `import_level.py`, `export_level.py` | Level `.ini` reader/writer |
-| `import_ldl.py` | Lightmap reader and material setup |
+| `import_ldl.py` | Applies lightmaps to an imported level (UV map and material setup) |
 | `utils.py` | Binary read/write helpers |
 | `compat.py` | Workarounds for API differences between Blender versions |
 
