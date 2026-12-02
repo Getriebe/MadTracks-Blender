@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import bpy, bmesh
-import time, os, re, io
+import time, os, re, io, struct
 
 from . import ldl, utils
 
 class ObjectLightmapImport:
 	@staticmethod
-	def read(file):
+	def read(file, precision):
 		mesh_count = utils.read_u32(file)
 		name = utils.read_string(file)
+		read_func = utils.read_float16 if precision == 16 else utils.read_float
 		
 		mesh_lightmaps = []
 		for im in range(mesh_count):
 			uv_count = utils.read_u32(file)
 			data = []
-			for i in range(uv_count):
-				data.append((utils.read_float16(file), utils.read_float16(file)))
+			if uv_count > 0:
+				values = read_func(file, uv_count * 2)
+				data = list(zip(values[0::2], values[1::2]))
 			mesh_lightmaps.append(ldl.MeshLightmap(data))
 			
 			
@@ -23,17 +25,32 @@ class ObjectLightmapImport:
 	
 class LightmapImport:
 	@staticmethod
-	def read(path):
-		with open(path, "rb") as f:
-			file = io.BytesIO(f.read())
-		unk1 = utils.read_u32(file)
+	def read_objects(file, precision):
 		object_count = utils.read_u32(file)
 		
 		lightmaps = []
 		for i in range(object_count):
-			lightmaps.append(ObjectLightmapImport.read(file))
+			lightmaps.append(ObjectLightmapImport.read(file, precision))
+		if file.read(1):
+			raise ValueError("LDL: Unexpected data at the end of the file")
 		
-		return ldl.Lightmap(unk1, lightmaps)
+		return ldl.Lightmap(precision, lightmaps)
+	
+	@staticmethod
+	def read(path):
+		with open(path, "rb") as f:
+			data = f.read()
+		
+		file = io.BytesIO(data)
+		precision = utils.read_u32(file)
+		if precision in (16, 32):
+			try:
+				return LightmapImport.read_objects(file, precision)
+			except (struct.error, IndexError, ValueError):
+				pass # Might be an old version file with 16 or 32 objects
+		
+		# Old version: no precision, starts with the number of objects
+		return LightmapImport.read_objects(io.BytesIO(data), 32)
 	
 def load_texture(texture_path, name):
 	fullpath = texture_path + name
@@ -55,7 +72,7 @@ class LDLImport:
 	
 	def print(self):
 		ldl = self.ldl
-		print(ldl.unk1)
+		print(ldl.precision)
 		for lightmap in ldl.lightmaps:
 			print(lightmap.name)
 	
@@ -114,7 +131,7 @@ class LDLImport:
 		
 		match_dict = {}
 		for object_lightmap in self.ldl.lightmaps:
-			name = object_lightmap.name[object_lightmap.name.find("/")+1:object_lightmap.name.rfind(".ldo")]
+			name = os.path.splitext(object_lightmap.name[object_lightmap.name.find("/")+1:])[0] # .ldo, or .rws in old version
 				
 			instance = None
 			for object in candidates:
@@ -132,7 +149,7 @@ class LDLImport:
 				
 				found = False
 				for match_name in names_to_match:
-					found |= name in match_name
+					found |= name.lower() in match_name.lower()
 					if found:
 						break
 				if not found:
@@ -159,18 +176,29 @@ class LDLImport:
 			mesh_candidates = [c for c in mesh_candidates if c.data is not None]
 			
 			print("LDL: Applying lightmap " + name + " to object " + instance_collection.name)
-			for mesh_lightmap in object_lightmap.mesh_lightmaps:
+			# Only the first atomic is lightmapped
+			indexed_meshes = { child.data["ldo_mesh_index"]: child for child in mesh_candidates if child.data.get("ldo_atomic_index") == 0 }
+			# Imported before the indices were stored: need to guess by number of vertices
+			other_meshes = [child for child in mesh_candidates if "ldo_mesh_index" not in child.data]
+			
+			for iml, mesh_lightmap in enumerate(object_lightmap.mesh_lightmaps):
 				lightmap_data = mesh_lightmap.data
 				if len(lightmap_data) == 0:
 					continue
 				
-				found_child = None
-				for child in mesh_candidates:
-					if child.data is not None and len(lightmap_data) == len(child.data.vertices):
-						found_child = child # Mesh has no lightmap yet
-				if found_child is None:
-					continue
-				mesh_candidates.remove(found_child)
+				# Lightmaps are stored in reverse order of the meshes
+				found_child = indexed_meshes.get(len(object_lightmap.mesh_lightmaps) - 1 - iml)
+				if found_child is not None:
+					if len(lightmap_data) != len(found_child.data.vertices):
+						print("LDL: Lightmap {} has {} UVs, but mesh {} has {} vertices".format(name, len(lightmap_data), found_child.name, len(found_child.data.vertices)))
+						continue
+				else:
+					for child in other_meshes:
+						if len(lightmap_data) == len(child.data.vertices):
+							found_child = child # Mesh has no lightmap yet
+					if found_child is None:
+						continue
+					other_meshes.remove(found_child)
 				
 				print("LDL: Applying lightmap " + name + " to mesh " + found_child.name)
 				me = found_child.data.copy()
