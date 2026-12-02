@@ -25,6 +25,7 @@ class Material:
 	FLAG_TRANSPARENT	= 0b0010_0000
 	FLAG_EMISSIVE   	= 0b0100_0000
 	FLAG_REFLECTMAP 	= 0b1000_0000
+	FLAG_ANIMATED   	= 0x0100
 	
 	name				: str
 	flags   			: int
@@ -35,6 +36,7 @@ class Material:
 	emissive_strength   : float 		  # FLAG_EMISSIVE
 	specularity 		: float 		  # FLAG_REFLECTMAP
 	specmap 			: str   		  # FLAG_REFLECTMAP
+	animation   		: str = None	  # FLAG_ANIMATED, only stored in old version
 	
 @dataclass
 class VertexGroup:
@@ -83,12 +85,17 @@ class IndexGroup:
 	
 @dataclass
 class Mesh:
+	MASK_FORMATCOUNT	= 0x00FF # Equals the number of vertex format specifiers
+	FLAG_LIGHTMAPPED	= 0x0100 # Without it, a mesh never has lightmap UVs
+	FLAG_PARTICLE   	= 0x0800 # Only in old version
+	
 	flags   			: int
 	bounds  			: mathutils.Vector
 	mesh_ID 			: int
 	vertex_format   	: List[int]
 	vertex_groups   	: List[VertexGroup]
 	index_groups		: List[IndexGroup]
+	particle_file   	: str = None # FLAG_PARTICLE, such a mesh has no geometry
 	
 	FormatList = [
 	#    Size  Count Name
@@ -103,7 +110,7 @@ class Mesh:
 		(4,    2,   "Textcoord1uv"),
 		(4,    2,   "Textcoord2uv"),
 		(4,    2,   "Textcoord3uv"),
-		(4,    3,   "Textcoord0uvw"), # uvw used for shadow offsets
+		(4,    3,   "Textcoord0uvw"), # W is unused, see docs/ldo.md
 		(4,    3,   "Textcoord1uvw"),
 		(4,    3,   "Textcoord2uvw"),
 		(4,    3,   "Textcoord3uvw"),

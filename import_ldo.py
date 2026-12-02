@@ -6,7 +6,7 @@ from . import ldo, utils, compat
 
 class MaterialImport:
 	@staticmethod
-	def read(file):
+	def read(file, old_version):
 		name = utils.read_string(file)
 		flags = utils.read_u32(file)
 		
@@ -19,6 +19,9 @@ class MaterialImport:
 		specularity = utils.read_float(file)  if (flags & ldo.Material.FLAG_REFLECTMAP) else None
 		specmap 	= utils.read_string(file) if (flags & ldo.Material.FLAG_REFLECTMAP) else None
 		
+		# The new version finds the animation by material name instead
+		animation   = utils.read_string(file) if (old_version and flags & ldo.Material.FLAG_ANIMATED) else None
+		
 		return ldo.Material(
 			name,
 			flags,
@@ -28,7 +31,8 @@ class MaterialImport:
 			texture,
 			emissive_strength,
 			specularity,
-			specmap
+			specmap,
+			animation
 		)
 	
 class VertexGroupImport:
@@ -67,6 +71,10 @@ class MeshImport:
 		
 		bounds = utils.read_vector4(file)
 		mesh_ID = utils.read_u32(file)
+		
+		if old_version and flags & ldo.Mesh.FLAG_PARTICLE: # No geometry, only refers to a particle file
+			return ldo.Mesh(flags, bounds, mesh_ID, [], [], [], utils.read_string(file))
+		
 		vertex_format_count = utils.read_u8(file)
 		
 		vertex_format = []
@@ -135,27 +143,26 @@ class AtomicImport:
 		mesh_count     = None
 		material_count = None
 		end_of_file = 0
-		is_animated = False 
+		is_animated = 0
 		if not old_version:
 			mesh_count     = utils.read_u16(file)
 			material_count = utils.read_u16(file)
 			end_of_file = utils.read_u8(file)
-			if (end_of_file != 0):
-				raise Exception("LDO: Detected EOF byte")
+			if (end_of_file != 0): # No geometry, nothing follows despite the counts
+				return ldo.Atomic(end_of_file, is_animated, mathutils.Vector((0, 0, 0, 0)), [], [], None)
 			is_animated = utils.read_u8(file)
 		else:
 			mesh_count     = utils.read_u32(file)
 			material_count = utils.read_u32(file)
-			# TODO: check is_animated
 			
 		bounds = utils.read_vector4(file)
 		
 		if old_version:
-			utils.read_u8(file)
+			is_animated = utils.read_u8(file)
 		
 		materials = []
 		for material_index in range(material_count):
-			materials.append(MaterialImport.read(file))
+			materials.append(MaterialImport.read(file, old_version))
 			
 		meshes = []
 		for mesh_index in range(mesh_count):
@@ -230,6 +237,10 @@ class LDOImport:
 			
 			collection = bpy.data.collections.new(atomic_name)
 			atomic_collection.children.link(collection)
+			
+			if atomic.hierarchy is None: # Atomic without geometry
+				ldo.debug_print("LDO: {} of {} has no geometry".format(atomic_name, self.ldo.object_name))
+				continue
 			
 			# Setup materials
 			materials = []
@@ -306,9 +317,15 @@ class LDOImport:
 			enum_nodes(atomic.hierarchy)
 			
 			for idm, mesh in enumerate(atomic.meshes):
+				if mesh.particle_file is not None:
+					ldo.debug_print("LDO: Skipped particle mesh " + mesh.particle_file)
+					continue
+				
 				object_name = "Mesh " + str(idm)
 				
 				me = bpy.data.meshes.new(object_name)
+				me["ldo_atomic_index"] = ida # Needed to assign lightmaps
+				me["ldo_mesh_index"] = idm
 				object = bpy.data.objects.new(object_name, me)
 				
 				bm = bmesh.new()

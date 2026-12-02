@@ -373,27 +373,36 @@ class LDOExport:
 					
 					vertex_groups.append(grp)
 				
-				index_groups = []
-				for idm, mat in enumerate(atomic_materials):
-					has_material = False
-					for slot in object.material_slots:
-						if slot is None:
-							continue
-						if utils.remove_dot_suffix(slot.material.name) == mat.name:
-							has_material = True
-					
-					if has_material:
-						index_groups.append(ldo.IndexGroup(idm, []))
+				# Map material slots to materials of the atomic
+				slot_materials = []
+				for slot in object.material_slots:
+					material_index = None
+					for idm, mat in enumerate(atomic_materials):
+						if slot.material is not None and utils.remove_dot_suffix(slot.material.name) == mat.name:
+							material_index = idm
+					slot_materials.append(material_index)
 				
+				index_group_dict = {}
 				for poly in me.polygons:
 					if len(poly.vertices) > 3:
 						raise Exception("ldo format only supports tris")
 					
 					indices = [poly.vertices[0], poly.vertices[1], poly.vertices[2]]
-					index_groups[poly.material_index].indices.append(indices)
-					
+					material_index = slot_materials[poly.material_index]
+					if material_index is None:
+						raise Exception("Mesh '" + object.name + "' has faces without a material")
+					if material_index not in index_group_dict:
+						index_group_dict[material_index] = ldo.IndexGroup(material_index, [])
+					index_group_dict[material_index].indices.append(indices)
+				index_groups = [index_group_dict[idm] for idm in sorted(index_group_dict)]
+				
+				# Reflection-mapped meshes are not lightmapped
+				mesh_flags = len(mesh_vertex_format)
+				if not any(atomic_materials[idm].flags & ldo.Material.FLAG_REFLECTMAP for idm in index_group_dict):
+					mesh_flags |= ldo.Mesh.FLAG_LIGHTMAPPED
+				
 				object.matrix_world = object_matrix_backup
-				ldo_mesh = ldo.Mesh(4, calculate_bounds(object), -1, mesh_vertex_format, vertex_groups, index_groups)
+				ldo_mesh = ldo.Mesh(mesh_flags, calculate_bounds(object), -1, mesh_vertex_format, vertex_groups, index_groups)
 				mesh_id_dict[object.name] = ldo_mesh
 				atomic_meshes.append(ldo_mesh)
 				bm.free()
