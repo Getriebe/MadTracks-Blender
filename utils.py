@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-import struct, io, mathutils
+import struct, io, re, mathutils
 
 def __read(file, type, count=1, endian="<"):
     format = "{}{}{}".format(endian, count, type)
@@ -136,14 +136,9 @@ def write_matrix_4x4(file, matrix):
     write_vector3(file, _4)
 
 def remove_dot_suffix(string):
-    if "." in string:
-        suffix_pos = string.rfind(".")
-        if string[suffix_pos+1:].isnumeric():
-            return string[:suffix_pos]
-        else:
-            return string
-    else:
-        return string
+    """Removes the suffix Blender adds to duplicate names, e.g. 'DUMMY_OUT.001'.
+    Other dots stay, e.g. in node names like 'Mass = 0.000000' from the game files"""
+    return re.sub(r"\.\d{3}$", "", string)
 
 def find_child_collection(parent, suffix):
     """Find e.g. 'Level_instances' under 'Level', ignoring Blender's '.001' suffixes on either name."""

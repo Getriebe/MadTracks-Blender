@@ -5,8 +5,12 @@ import time, os, io
 from . import ldo, utils, compat
 
 def image_base_name(image):
-	name = bpy.path.basename(image.filepath) or image.name
-	return os.path.splitext(utils.remove_dot_suffix(name))[0]
+	"""Texture name as stored in the game: file name without extension"""
+	if image.filepath:
+		name = bpy.path.basename(image.filepath) # Real file name, never has a Blender suffix
+	else:
+		name = utils.remove_dot_suffix(image.name) # e.g. 'wood.dds.001'
+	return os.path.splitext(name)[0]
 
 class MaterialExport:
 	def write(file, instance):
@@ -185,7 +189,7 @@ class LDOExport:
 			
 			# Gather all materials
 			atomic_materials = []
-			material_dict = {}
+			material_dict = {} # Full Blender material name -> index in atomic_materials
 			for object in atomic_collection.objects:
 				ldo.debug_print("LDO: Reading materials of object '" + object.name + "'")
 				
@@ -196,12 +200,11 @@ class LDOExport:
 					mtl = slot.material
 					if mtl is None:
 						continue
-					mtl_name = utils.remove_dot_suffix(mtl.name)
-					if mtl_name in material_dict:
+					if mtl.name in material_dict:
 						continue
 					# Material not saved already, add it
 
-					material_name = mtl_name
+					material_name = mtl.name # Suffix is removed below, if the name stays unique
 					material_flags = 0
 					
 					material_color1 = None
@@ -268,8 +271,14 @@ class LDOExport:
 											material_emissive_strength, material_specularity,
 											material_specmap)
 					
-					material_dict[material_name] = material
+					material_dict[mtl.name] = len(atomic_materials)
 					atomic_materials.append(material)
+			
+			# Remove Blender's '.001' suffixes, unless two materials of the atomic would end up with the same name
+			short_names = [utils.remove_dot_suffix(material.name) for material in atomic_materials]
+			for material, short_name in zip(atomic_materials, short_names):
+				if short_names.count(short_name) == 1:
+					material.name = short_name
 			
 			# Gather all meshes of atomic
 			atomic_meshes = []
@@ -376,11 +385,7 @@ class LDOExport:
 				# Map material slots to materials of the atomic
 				slot_materials = []
 				for slot in object.material_slots:
-					material_index = None
-					for idm, mat in enumerate(atomic_materials):
-						if slot.material is not None and utils.remove_dot_suffix(slot.material.name) == mat.name:
-							material_index = idm
-					slot_materials.append(material_index)
+					slot_materials.append(material_dict.get(slot.material.name) if slot.material is not None else None)
 				
 				index_group_dict = {}
 				for poly in me.polygons:
