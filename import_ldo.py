@@ -102,6 +102,10 @@ class LDOImport:
 				materials.append(mtl)
 				
 			
+			# Materials no triangle uses belong to the particle meshes of the original version
+			used_material_indices = {g.material_index for mesh in atomic.meshes for g in mesh.index_groups}
+			unused_materials = [mtl for i, mtl in enumerate(materials) if i not in used_material_indices]
+
 			hierarchy_dict = { } # Map mesh_IDs to parent_ID, translation and name
 			object_refs = { } # Map mesh_IDs to objects
 			
@@ -113,7 +117,14 @@ class LDOImport:
 			
 			for idm, mesh in enumerate(atomic.meshes):
 				if mesh.particle_file is not None:
-					ldo.debug_print("LDO: Skipped particle mesh " + mesh.particle_file)
+					# Particle emitter (original version only). No geometry and no node. Kept as an empty so it can be exported again
+					particle = bpy.data.objects.new("Particle " + os.path.splitext(mesh.particle_file)[0], None)
+					particle.empty_display_type = 'SPHERE'
+					particle.empty_display_size = 0.25
+					particle["ldo_particle_file"] = mesh.particle_file
+					if unused_materials:
+						particle["ldo_particle_material"] = unused_materials.pop(0)
+					collection.objects.link(particle)
 					continue
 				
 				object_name = "Mesh " + str(idm)

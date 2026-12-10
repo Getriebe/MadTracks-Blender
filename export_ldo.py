@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import bpy, bmesh, mathutils
 import time, os
+import numpy as np
 
 from . import ldo, utils, compat
 
@@ -17,6 +18,64 @@ def image_base_name(image):
 	else:
 		name = utils.remove_dot_suffix(image.name) # e.g. 'wood.dds.001'
 	return os.path.splitext(name)[0]
+
+def is_particle(object):
+	"""Empty that stands for a particle mesh of the original version, see import_ldo.py"""
+	return object.data is None and "ldo_particle_file" in object
+
+def object_materials(object, old_version):
+	"""The materials of an object, in slot order. A particle has one, stored in a custom property"""
+	if is_particle(object):
+		material = object.get("ldo_particle_material")
+		return [material] if old_version and isinstance(material, bpy.types.Material) else []
+	return [slot.material for slot in object.material_slots]
+
+def split_uv_seams(me):
+	"""Splits the mesh where neighbouring faces have different UVs, so every vertex has exactly one UV per map.
+	The seams are found with numpy on the loop data; the split itself is bmesh's (C code)"""
+	if not me.uv_layers or not me.polygons:
+		return
+	loop_count = len(me.loops)
+	vertex = np.empty(loop_count, dtype=np.int64)
+	me.loops.foreach_get("vertex_index", vertex)
+	edge = np.empty(loop_count, dtype=np.int64)
+	me.loops.foreach_get("edge_index", edge)
+	loop_start = np.empty(len(me.polygons), dtype=np.int64)
+	me.polygons.foreach_get("loop_start", loop_start)
+	loop_total = np.empty(len(me.polygons), dtype=np.int64)
+	me.polygons.foreach_get("loop_total", loop_total)
+	next_loop = np.arange(1, loop_count + 1) # Next corner of the same face
+	next_loop[loop_start + loop_total - 1] = loop_start
+
+	uvs = []
+	for layer in me.uv_layers:
+		uv = np.empty(loop_count * 2, dtype=np.float32)
+		layer.data.foreach_get("uv", uv)
+		uvs.append(uv.reshape(-1, 2))
+	uv = np.hstack(uvs)
+
+	# An edge between two faces has one loop in each. Loop a runs from vertex[a] to vertex[next_loop[a]]
+	order = np.argsort(edge, kind="stable")
+	sorted_edges = edge[order]
+	first = np.flatnonzero(np.r_[True, sorted_edges[1:] != sorted_edges[:-1]])
+	counts = np.diff(np.r_[first, loop_count])
+	pairs = first[counts == 2]
+	a, b = order[pairs], order[pairs + 1]
+	# Compare the UVs of both faces at the same vertex, also if a face has the opposite winding
+	same_direction = (vertex[a] == vertex[b])[:, None]
+	b_at_start = np.where(same_direction, uv[b], uv[next_loop[b]])
+	b_at_end = np.where(same_direction, uv[next_loop[b]], uv[b])
+	is_seam = (uv[a] != b_at_start).any(axis=1) | (uv[next_loop[a]] != b_at_end).any(axis=1)
+	seams = sorted_edges[pairs][is_seam]
+	if len(seams) == 0:
+		return
+
+	bm = bmesh.new()
+	bm.from_mesh(me)
+	bm.edges.ensure_lookup_table()
+	bmesh.ops.split_edges(bm, edges=[bm.edges[i] for i in seams])
+	bm.to_mesh(me)
+	bm.free()
 
 def calculate_bounds(objects):
 	if not isinstance(objects, bpy.types.bpy_prop_collection):
@@ -53,20 +112,25 @@ class LDOExport:
 			
 			if len(atomic_collection.children) != 0:
 				raise Exception("Atomic collection must strictly contain only child objects to be exported as meshes")
-			if len(atomic_collection.objects) <= 0:
-				raise Exception("Atomic collection must contain at least one mesh")
-			
-			# Gather all materials
+			# Particle emitters (empties from the original version) are written in the old version only. Steam dropped them
+			particles = [o for o in atomic_collection.objects if is_particle(o)]
+			if not any(o.data is not None for o in atomic_collection.objects) and not (old_version and particles):
+				if old_version:
+					raise Exception(f"'{atomic_collection.name}' has no meshes or particles, which the old version cannot store")
+				ldo.debug_print("LDO: " + atomic_collection.name + " has no geometry, writing an end_of_file stub")
+				atomics.append(ldo.Atomic(1, 0, mathutils.Vector((0.0, 0.0, 0.0, 0.0)), [], [], None))
+				continue
+
+			# Gather all materials. Particle materials come last, like in the original files
 			atomic_materials = []
 			material_dict = {} # Full Blender material name -> index in atomic_materials
-			for object in atomic_collection.objects:
+			for object in [o for o in atomic_collection.objects if not is_particle(o)] + particles:
 				ldo.debug_print("LDO: Reading materials of object '" + object.name + "'")
-				
+
 				if object.data is not None and len(object.material_slots) <= 0:
 					raise Exception("Mesh must have at least one material assigned to it")
-				
-				for slot in object.material_slots:
-					mtl = slot.material
+
+				for mtl in object_materials(object, old_version):
 					if mtl is None:
 						continue
 					if mtl.name in material_dict:
@@ -159,33 +223,14 @@ class LDOExport:
 				if meOriginal is None: # Skip dummies
 					continue
 				
-				# Separate UV Islands
+				# Work on a copy, split along UV seams: a vertex of the ldo has exactly one UV per map
 				me = bpy.data.meshes.new_from_object(object)
+				me.name = object.data.name + "_uv_split"
 				object.data = me
-				uv_split_copy_name = object.data.name + "_uv_split"
-				me.name = uv_split_copy_name
-				
-				object.select_set(True)
-				bpy.context.view_layer.objects.active = object
-				bpy.ops.object.select_all(action="DESELECT")
-				bpy.ops.object.mode_set(mode='EDIT')
-				
-				bm = bmesh.from_edit_mesh(me)
-				old_seams = [e for e in bm.edges if e.seam]
-				# unmark
-				for e in old_seams:
-					e.seam = False
-				# mark seams from uv islands
-				bpy.ops.uv.seams_from_islands()
-				seams = [e for e in bm.edges if e.seam]
-				# split on seams
-				bmesh.ops.split_edges(bm, edges=seams)
-				# re instate old seams.. could clear new seams.
-				for e in old_seams:
-					e.seam = True
-				bmesh.update_edit_mesh(me)
-				
-				bpy.ops.object.mode_set(mode='OBJECT')
+				split_uv_seams(me)
+				bpy.context.view_layer.update() # The object uses a new mesh now: without this, the normal transfer below gives wrong normals
+
+				bpy.context.view_layer.objects.active = object # For applying the modifier below
 				
 				# Copy original normals back
 				compat.set_auto_smooth(me, True)
@@ -283,6 +328,10 @@ class LDOExport:
 				object.data = meOriginal
 				bpy.data.meshes.remove(me)
 			
+			if old_version:
+				for particle in particles: # No geometry, no node
+					atomic_meshes.append(ldo.Mesh(ldo.Mesh.FLAG_PARTICLE, mathutils.Vector((0.0, 0.0, 0.0, 0.0)), 0, [], [], [], particle["ldo_particle_file"]))
+
 			### Setup hierarchy ###
 			hierarchy_root = ldo.Node(0, None, 0, 0, "No Name", [])
 			hierarchy_dict = { 0: hierarchy_root }
@@ -334,7 +383,7 @@ class LDOExport:
 					for child in object.children:
 						export_node(child_node, child)
 				
-				if ob.parent is None:
+				if ob.parent is None and not is_particle(ob):
 					export_node(hierarchy_root, ob)
 			
 			atomics.append(ldo.Atomic(0, 0, calculate_bounds(atomic_collection.objects), atomic_materials, atomic_meshes, hierarchy_root))
