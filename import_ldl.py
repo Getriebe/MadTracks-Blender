@@ -81,6 +81,7 @@ class LDLImport:
 		]
 		
 		match_dict = {}
+		matches = [] # (name, object_lightmap, instance)
 		for object_lightmap in self.ldl.lightmaps:
 			name = os.path.splitext(object_lightmap.name[object_lightmap.name.find("/")+1:])[0] # .ldo, or .rws in old version
 				
@@ -111,11 +112,18 @@ class LDLImport:
 			if instance is None:
 				continue
 			candidates.remove(instance)
-			
-			instance.select_set(True)
-			bpy.ops.object.duplicates_make_real(use_base_parent=True, use_hierarchy=True)
-			instance.select_set(False)
+			matches.append((name, object_lightmap, instance))
 
+		# Make the instanced objects real, all in one call, as every bpy.ops call updates the whole scene. use_base_parent keeps the new objects children of their instance
+		instance_collections = {instance: instance.instance_collection for _, _, instance in matches}
+		for _, _, instance in matches:
+			instance.select_set(True)
+		if matches:
+			bpy.ops.object.duplicates_make_real(use_base_parent=True, use_hierarchy=True)
+		bpy.ops.object.select_all(action="DESELECT")
+
+		for name, object_lightmap, instance in matches:
+			instance_collection = instance_collections[instance]
 			def mesh_sort_key(obj):
 				m = re.search(r"Mesh (\d+)", obj.name)
 				return int(m.group(1)) if m else 0	
