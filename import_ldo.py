@@ -87,10 +87,9 @@ class LDOImport:
 					mtl.node_tree.links.new(bsdf.inputs["Base Color"], color_node.outputs["Color"])
 				
 				if flags & ldo.Material.FLAG_EMISSIVE:
-					s = material.emissive_strength
-					compat.bsdf_input(bsdf, "Emission").default_value = (s, s, s, 1.0)
-					if "Emission Strength" in bsdf.inputs: # defaults to 0.0 in Blender 4.0+
-						bsdf.inputs["Emission Strength"].default_value = 1.0
+					# White, as the color defaults to black in Blender 3.x. The exporter reads back color x strength
+					compat.bsdf_input(bsdf, "Emission").default_value = (1.0, 1.0, 1.0, 1.0)
+					bsdf.inputs["Emission Strength"].default_value = material.emissive_strength
 
 				if flags & ldo.Material.FLAG_REFLECTMAP:
 					compat.bsdf_input(bsdf, "Specular").default_value = material.specularity

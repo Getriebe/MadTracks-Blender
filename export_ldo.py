@@ -175,13 +175,14 @@ class LDOExport:
 							material_color1  = (255, 255, 255, 255)
 							material_texture = image_base_name(color_input.image)
 					
+					# color x strength is the emission the shader produces. Defaults are black x 1 (Blender 3.x) and white x 0 (4.x)
+					# The format stores one brightness, so a colored emission is exported as its brightest channel
 					material_emissive_strength = None
-					emissive_color = compat.bsdf_input(bsdf, "Emission")
-					if emissive_color is not None:
-						e_r, e_g, e_b, e_a = emissive_color.default_value
-						if e_r > 0.01 or e_g > 0.01 or e_b > 0.01:
-							material_flags |= ldo.Material.FLAG_EMISSIVE
-							material_emissive_strength = e_r # TODO: Is this correct?
+					emission_color = compat.bsdf_input(bsdf, "Emission").default_value
+					emission = max(emission_color[:3]) * bsdf.inputs["Emission Strength"].default_value
+					if emission > 0.01:
+						material_flags |= ldo.Material.FLAG_EMISSIVE
+						material_emissive_strength = emission
 					
 					material_specmap = None
 					material_specularity = None
