@@ -77,25 +77,27 @@ def split_uv_seams(me):
 	bm.to_mesh(me)
 	bm.free()
 
-def calculate_bounds(objects):
-	if not isinstance(objects, bpy.types.bpy_prop_collection):
-		objects = [objects]
-	points = []
-	for obj in objects:
-		if obj.data is not None:
-			points.extend([obj.matrix_world @ vertex.co for vertex in obj.data.vertices])
-	if not points:
+def calculate_bounds(points):
+	"""Bounding sphere (center x, y, z, radius) around points, a numpy array of shape (vertex count, 3) in game axes.
+	Like the original files: the center of the bounding box, and the distance to the farthest point plus 0.1%"""
+	if not len(points):
 		return mathutils.Vector((0.0, 0.0, 0.0, 0.0))
+	center = (points.min(0) + points.max(0)) / 2
+	radius = np.sqrt(((points - center) ** 2).sum(1).max()) * 1.001
+	return mathutils.Vector((*center, radius))
 
-	def get_center(list):
-		return (max(list) + min(list)) / 2 if list else 0.0
-	
-	x, y, z = [[point[i] for point in points] for i in range(3)]
-	bounding_sphere_center = mathutils.Vector([get_center(axis) for axis in [x, y, z]]) if (x and y and z) else None
-	bounding_sphere_radius = max(((point - bounding_sphere_center) for point in points)) if bounding_sphere_center else None
-	sphere = bounding_sphere_center.to_4d()
-	sphere.w = bounding_sphere_radius.length * 2.5
-	return sphere
+def atomic_bounds(hierarchy_root, mesh_points):
+	"""Bounding sphere around all meshes of an atomic, with the node transforms applied. mesh_points: {mesh_ID: points}"""
+	world_points = []
+	def walk(node, parent_matrix):
+		matrix = parent_matrix @ node.translation if node.translation is not None else parent_matrix
+		if node.child_ID in mesh_points:
+			m = np.array(matrix)
+			world_points.append(mesh_points[node.child_ID] @ m[:3, :3].T + m[:3, 3])
+		for child in node.children:
+			walk(child, matrix)
+	walk(hierarchy_root, mathutils.Matrix())
+	return calculate_bounds(np.concatenate(world_points) if world_points else np.zeros((0, 3)))
 
 class LDOExport:
 	@staticmethod
@@ -216,6 +218,7 @@ class LDOExport:
 			# Gather all meshes of atomic
 			atomic_meshes = []
 			mesh_id_dict = {}
+			mesh_points = {} # Vertex positions in game axes, for the bounds
 			for object in atomic_collection.objects:
 				ldo.debug_print("LDO: Reading mesh of object '" + object.name + "'")
 				meOriginal = object.data
@@ -321,8 +324,10 @@ class LDOExport:
 					mesh_flags |= ldo.Mesh.FLAG_LIGHTMAPPED
 				
 				object.matrix_world = object_matrix_backup
-				ldo_mesh = ldo.Mesh(mesh_flags, calculate_bounds(object), -1, mesh_vertex_format, vertex_groups, index_groups)
+				points = np.array([vertex.co for vertex in bm.verts], dtype=np.float64).reshape(-1, 3)
+				ldo_mesh = ldo.Mesh(mesh_flags, calculate_bounds(points), -1, mesh_vertex_format, vertex_groups, index_groups)
 				mesh_id_dict[object.name] = ldo_mesh
+				mesh_points[object.name] = points
 				atomic_meshes.append(ldo_mesh)
 				bm.free()
 				object.data = meOriginal
@@ -386,7 +391,8 @@ class LDOExport:
 				if ob.parent is None and not is_particle(ob):
 					export_node(hierarchy_root, ob)
 			
-			atomics.append(ldo.Atomic(0, 0, calculate_bounds(atomic_collection.objects), atomic_materials, atomic_meshes, hierarchy_root))
+			bounds = atomic_bounds(hierarchy_root, {mesh_id_dict[name].mesh_ID: points for name, points in mesh_points.items()})
+			atomics.append(ldo.Atomic(0, 0, bounds, atomic_materials, atomic_meshes, hierarchy_root))
 	
 		versions = (1, 2, 1, 2) if old_version else (1, 3, 2, 3) # object, atomic, mesh, material
 		return ldo.Object(object_name, *versions, atomics)

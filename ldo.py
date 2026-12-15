@@ -92,7 +92,7 @@ class Mesh:
 	FLAG_LIGHTMAPPED	= 0x0100 # Without it, a mesh never has lightmap UVs
 	FLAG_PARTICLE   	= 0x0800 # Only in old version
 	
-	flags   			: int
+	flags   			: int # First byte contains number of format specifiers, bytes after are flags.
 	bounds  			: mathutils.Vector
 	mesh_ID 			: int
 	vertex_format   	: List[int]

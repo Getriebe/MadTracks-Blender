@@ -127,9 +127,10 @@ class LDOImport:
 					collection.objects.link(particle)
 					continue
 				
-				object_name = "Mesh " + str(idm)
+				# Keep the name from the original game for nameless meshes. The exporter writes it back as an empty name
+				object_name = "No Name"
 				
-				me = bpy.data.meshes.new(object_name)
+				me = bpy.data.meshes.new("Mesh " + str(idm))
 				me["ldo_atomic_index"] = ida # Needed to assign lightmaps
 				me["ldo_mesh_index"] = idm
 				object = bpy.data.objects.new(object_name, me)

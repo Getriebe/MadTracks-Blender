@@ -31,6 +31,8 @@ The importers and exporters then appear under **File &#8594; Import** and **File
 
 Each file becomes a collection named after the file, with one child collection per *atomic* (`Atomic 0`, `Atomic 1`, …).
 Hierarchy nodes without a mesh become empties (for example `DUMMY_OUT`).
+Particle emitters of the original release become sphere empties named `Particle <name>`. They are only exported with
+**Old version**, like the Steam release, which dropped them.
 
 ### Exporting objects (`.ldo`)
 
@@ -40,8 +42,9 @@ The collection must be structured like an imported one:
 ```
 MyObject              # active collection, contains no objects directly
 ├── Atomic 0          # one child collection per atomic, no further sub-collections
-│   ├── Mesh 0        # mesh objects (and empties), parented as needed
-│   └── DUMMY_OUT
+│   ├── BODY          # mesh objects (and empties), parented as needed. The object name is the node name
+│   ├── DUMMY_OUT
+│   └── No Name.001   # unnamed node, like most meshes of the game. Blender's .001 suffix is not exported
 └── Atomic 1
     └── ...
 ```
@@ -111,6 +114,32 @@ python build.py
 ```
 
 This syntax-checks all modules and writes `dist/io_scene_madtracks-<version>.zip`. The version comes from `bl_info` in `__init__.py`.
+
+### Tests
+
+The tests run inside Blender with pytest. They need the game files, which are not part of this repository:
+
+1. Copy `tests/config.example.ini` to `tests/config.ini` and enter the paths to the game data (the Steam `data.zip`
+   and/or the original release's `Data/data` folder). Environment variables `MADTRACKS_STEAM`, `MADTRACKS_ORIGINAL`
+   and `MADTRACKS_BLENDER` override the file.
+2. Run:
+
+```powershell
+python tests/run_tests.py
+```
+
+| Option | Effect |
+|---|---|
+| *(none)* | Fast suite (a few seconds): unit tests, export edge cases, and a characteristic subset of the game files |
+| `--full` | Also all unmodified game files and all levels (a few minutes) |
+| `--blender 3.4` | Blender version, path to an executable, or `all`. Default: the newest one found. `--list` shows them |
+| `--update-baseline` | Saves the current round-trip and level scores as the reference for this Blender version |
+| `--update-subset` | Recalculates the characteristic subset (with `--full`) |
+| `-- <args>` | Passed on to pytest, e.g. `-- -k roundtrip -x` |
+
+Blender is found in its standard install locations and on `PATH`. pytest is installed on first use into `tests/.pydeps/`.
+Only unmodified game files are tested; they are recognised by the hashes in `tests/data/vanilla_hashes.json`.
+Reports with scores and differences per file are written to `tests/reports/` as Markdown. Files that match 100% are left out.
 
 ### Code layout
 

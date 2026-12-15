@@ -23,7 +23,7 @@ The layout was checked by reading 771 original and 777 Steam files to their last
 | `u8`, `u16`, `u32` | 1, 2, 4 | Unsigned integer |
 | `f32` | 4 | Float |
 | `color` | 4 | `u8` red, green, blue, alpha |
-| `sphere` | 16 | Bounding sphere: `f32` center x, y, z, then radius |
+| `sphere` | 16 | Bounding sphere: `f32` center x, y, z, then radius. The center is the middle of the bounding box, the radius the distance to the farthest vertex plus 0.1% |
 | `string` | 2+n | `u8` length n (without the terminator), n ASCII characters, `u8` zero terminator |
 
 ## Overview
