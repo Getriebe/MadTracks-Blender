@@ -32,6 +32,8 @@ class LDOImport:
 			
 			collection = bpy.data.collections.new(atomic_name)
 			atomic_collection.children.link(collection)
+			if atomic.is_animated:
+				collection["ldo_is_animated"] = atomic.is_animated
 			
 			if atomic.hierarchy is None: # Atomic without geometry
 				ldo.debug_print("LDO: {} of {} has no geometry".format(atomic_name, self.ldo.object_name))
@@ -48,6 +50,10 @@ class LDOImport:
 				#   materials.append(bpy.data.materials[name])
 				
 				mtl = bpy.data.materials.new(name)
+				# The export cannot set animated and unknown flags from the material, so it restores them from here
+				mtl["ldo_flags"] = flags
+				if material.animation is not None:
+					mtl["ldo_animation"] = material.animation
 				mtl.use_nodes = True
 				mtl.use_backface_culling = True
 				bsdf = mtl.node_tree.nodes["Principled BSDF"]
@@ -81,8 +87,13 @@ class LDOImport:
 						mtl.node_tree.links.new(bsdf.inputs["Alpha"], clip_node.outputs["Value"])
 					compat.set_transparent(mtl)
 					
-					mtl.node_tree.links.new(mix_node.inputs["Color1"], texture_node.outputs["Color"])
-					mtl.node_tree.links.new(mix_node.inputs["Color2"], color_node.outputs["Color"])
+					if flags & (ldo.Material.FLAG_COLORED1 | ldo.Material.FLAG_COLORED2):
+						mtl.node_tree.links.new(mix_node.inputs["Color1"], texture_node.outputs["Color"])
+						mtl.node_tree.links.new(mix_node.inputs["Color2"], color_node.outputs["Color"])
+					else: # Texture without a color: linked directly, which the exporter writes without FLAG_COLORED1
+						mtl.node_tree.nodes.remove(mix_node)
+						mtl.node_tree.nodes.remove(color_node)
+						mtl.node_tree.links.new(bsdf.inputs["Base Color"], texture_node.outputs["Color"])
 				else:
 					mtl.node_tree.links.new(bsdf.inputs["Base Color"], color_node.outputs["Color"])
 				
@@ -132,6 +143,7 @@ class LDOImport:
 				me = bpy.data.meshes.new("Mesh " + str(idm))
 				me["ldo_atomic_index"] = ida # Needed to assign lightmaps
 				me["ldo_mesh_index"] = idm
+				me["ldo_flags"] = mesh.flags
 				object = bpy.data.objects.new(object_name, me)
 				
 				bm = bmesh.new()

@@ -34,6 +34,15 @@ Hierarchy nodes without a mesh become empties (for example `DUMMY_OUT`).
 Particle emitters of the original release become sphere empties named `Particle <name>`. They are only exported with
 **Old version**, like the Steam release, which dropped them.
 
+Data that Blender has no place for is stored as custom properties (*Object Data* and *Material* properties) and written back on export:
+
+| Property | On | Content |
+|---|---|---|
+| `ldo_flags` | material | Original flags. The export cannot set animated and unknown flags (e.g. `0x0100`, `0x0800`) from the material, so it takes them from here |
+| `ldo_animation` | material | Animation name, original release only |
+| `ldo_flags` | mesh | Original flags, e.g. whether the mesh can be lightmapped |
+| `ldo_is_animated` | atomic collection | Set if the atomic is animated |
+
 ### Exporting objects (`.ldo`)
 
 **File &#8594; Export &#8594; Mad Tracks object (.ldo)** exports the **active collection** (click it in the Outliner first).
@@ -140,6 +149,7 @@ python tests/run_tests.py
 Blender is found in its standard install locations and on `PATH`. pytest is installed on first use into `tests/.pydeps/`.
 Only unmodified game files are tested; they are recognised by the hashes in `tests/data/vanilla_hashes.json`.
 Reports with scores and differences per file are written to `tests/reports/` as Markdown. Files that match 100% are left out.
+Differences the comparison ignores on purpose are listed in [tests/Tests.md](tests/Tests.md).
 
 ### Code layout
 

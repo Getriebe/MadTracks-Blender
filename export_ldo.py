@@ -8,6 +8,9 @@ from . import ldo, utils, compat
 def clamp(val, minv, maxv):
 	return min(max(val, minv), maxv)
 
+# The export cannot set these flags from the material (animated and unknown ones). Taken from the "ldo_flags" property, which the importer sets
+UNSHOWN_MATERIAL_FLAGS = ldo.Material.FLAG_5 | ldo.Material.FLAG_ANIMATED | 0x0400 | 0x0800 | 0x1000
+
 def color_to_bytes(color): # RGB 0-1 -> RGBA 0-255
 	return tuple(round(clamp(c, 0.0, 1.0) * 255) for c in color[:3]) + (255,)
 
@@ -161,19 +164,18 @@ class LDOExport:
 							col1 = pure_color_input.outputs["Color"].default_value
 							material_color1  = color_to_bytes(col1)
 							material_texture = image_base_name(texture_input.image)
-							# Alpha linked from a texture => blended and flag. "Alpha Clip" node => alpha test and no flag
-							alpha_input = bsdf.inputs["Alpha"]
-							if alpha_input.is_linked and alpha_input.links[0].from_node.bl_idname == "ShaderNodeTexImage":
-								material_flags |= ldo.Material.FLAG_TRANSPARENT
 						elif color_input.bl_idname == "ShaderNodeRGB": # Just color
 							material_flags |= ldo.Material.FLAG_COLORED1
 							col1 = color_input.outputs["Color"].default_value
 							material_color1 = color_to_bytes(col1)
-						elif color_input.bl_idname == "ShaderNodeTexImage":
-							material_flags  |= ldo.Material.FLAG_COLORED1
+						elif color_input.bl_idname == "ShaderNodeTexImage": # Texture without a color
 							material_flags  |= ldo.Material.FLAG_TEXTURED
-							material_color1  = (255, 255, 255, 255)
 							material_texture = image_base_name(color_input.image)
+						# Alpha linked from a texture => blended and flag. "Alpha Clip" node => alpha test and no flag
+						alpha_input = bsdf.inputs["Alpha"]
+						if (material_flags & ldo.Material.FLAG_TEXTURED and alpha_input.is_linked
+								and alpha_input.links[0].from_node.bl_idname == "ShaderNodeTexImage"):
+							material_flags |= ldo.Material.FLAG_TRANSPARENT
 					
 					# color x strength is the emission the shader produces. Defaults are black x 1 (Blender 3.x) and white x 0 (4.x)
 					# The format stores one brightness, so a colored emission is exported as its brightest channel
@@ -201,11 +203,17 @@ class LDOExport:
 						material_flags |= ldo.Material.FLAG_REFLECTIVE
 						material_reflectivity = 10.0
 					
+					stored_flags = mtl.get("ldo_flags")
+					if stored_flags is not None:
+						material_flags |= stored_flags & UNSHOWN_MATERIAL_FLAGS
+					# The old version stores the name of the animation: the object name, if the material comes from Steam
+					material_animation = mtl.get("ldo_animation", object_name) if material_flags & ldo.Material.FLAG_ANIMATED else None
+
 					material = ldo.Material(material_name, material_flags,
 											material_color1, None,
 											material_reflectivity, material_texture,
 											material_emissive_strength, material_specularity,
-											material_specmap)
+											material_specmap, material_animation)
 					
 					material_dict[mtl.name] = len(atomic_materials)
 					atomic_materials.append(material)
@@ -323,6 +331,8 @@ class LDOExport:
 				mesh_flags = len(mesh_vertex_format)
 				if not any(atomic_materials[idm].flags & ldo.Material.FLAG_REFLECTMAP for idm in index_group_dict):
 					mesh_flags |= ldo.Mesh.FLAG_LIGHTMAPPED
+				if "ldo_flags" in meOriginal: # Imported: keep the original flags, the rule above does not always hold
+					mesh_flags = len(mesh_vertex_format) | (meOriginal["ldo_flags"] & ~0xFF)
 				
 				object.matrix_world = object_matrix_backup
 				points = np.array([vertex.co for vertex in bm.verts], dtype=np.float64).reshape(-1, 3)
@@ -393,7 +403,7 @@ class LDOExport:
 					export_node(hierarchy_root, ob)
 			
 			bounds = atomic_bounds(hierarchy_root, {mesh_id_dict[name].mesh_ID: points for name, points in mesh_points.items()})
-			atomics.append(ldo.Atomic(0, 0, bounds, atomic_materials, atomic_meshes, hierarchy_root))
+			atomics.append(ldo.Atomic(0, atomic_collection.get("ldo_is_animated", 0), bounds, atomic_materials, atomic_meshes, hierarchy_root))
 	
 		versions = (1, 2, 1, 2) if old_version else (1, 3, 2, 3) # object, atomic, mesh, material
 		return ldo.Object(object_name, *versions, atomics)
