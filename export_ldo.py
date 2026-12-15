@@ -253,6 +253,7 @@ class LDOExport:
 				data_xfer_modifier.use_loop_data = True
 				data_xfer_modifier.data_types_loops = {"CUSTOM_NORMAL"}
 				data_xfer_modifier.loop_mapping = "TOPOLOGY"
+				data_xfer_modifier.use_object_transform = False # Both meshes are identical. With transforms, a parented object would get rotated normals, as the helper object has no parent
 				bpy.ops.object.modifier_apply(modifier=data_xfer_modifier.name)
 				bpy.ops.object.select_all(action="DESELECT")
 				object_normal_transfer_source.data = None
@@ -292,7 +293,8 @@ class LDOExport:
 					grp = ldo.VertexGroup([])
 					grp.set_value("Vertex", mesh_vertex_format, vertex.co)
 					
-					link_loop = vertex.link_loops[0]
+					# A corner of a face with area: zero-area faces have no valid normal
+					link_loop = next((loop for loop in vertex.link_loops if loop.face.calc_area() > 1e-12), vertex.link_loops[0])
 					original_normal = me.loops[link_loop.index].normal
 					grp.set_value("Normal", mesh_vertex_format, ldo.inverse_axis_conversion_matrix @ original_normal)
 						
@@ -327,11 +329,15 @@ class LDOExport:
 					index_group_dict[material_index].indices.append(indices)
 				index_groups = [index_group_dict[idm] for idm in sorted(index_group_dict)]
 				
-				# Reflection-mapped meshes are not lightmapped
+				# Meshes with a reflection map or an animated transparent material (water, halos) are not lightmapped.
+				# Like the game files, except GER_Eau_High (Steam) and Uk_Golf_Fountain
+				animated_transparent = ldo.Material.FLAG_ANIMATED | ldo.Material.FLAG_TRANSPARENT
 				mesh_flags = len(mesh_vertex_format)
-				if not any(atomic_materials[idm].flags & ldo.Material.FLAG_REFLECTMAP for idm in index_group_dict):
+				if not any(atomic_materials[idm].flags & ldo.Material.FLAG_REFLECTMAP
+						   or atomic_materials[idm].flags & animated_transparent == animated_transparent
+						   for idm in index_group_dict):
 					mesh_flags |= ldo.Mesh.FLAG_LIGHTMAPPED
-				if "ldo_flags" in meOriginal: # Imported: keep the original flags, the rule above does not always hold
+				if "ldo_flags" in meOriginal: # Imported: keep the original flags, the rule above has exceptions
 					mesh_flags = len(mesh_vertex_format) | (meOriginal["ldo_flags"] & ~0xFF)
 				
 				object.matrix_world = object_matrix_backup

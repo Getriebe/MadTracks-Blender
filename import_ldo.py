@@ -155,12 +155,8 @@ class LDOImport:
 				if not mesh.has_vertex_data("Vertex"):
 					raise Exception("Cannot import mesh without vertices")
 					
-				has_normals = mesh.has_vertex_data("Normal")
 				for vertex_group in mesh.vertex_groups:
-					pos = vertex_group.get_value("Vertex", mesh.vertex_format)
-					vert = bm.verts.new(pos)
-					if has_normals:
-						vert.normal = vertex_group.get_value("Normal", mesh.vertex_format)
+					bm.verts.new(vertex_group.get_value("Vertex", mesh.vertex_format))
 				bm.verts.ensure_lookup_table()
 				compat.set_auto_smooth(me, True)
 				
@@ -199,13 +195,18 @@ class LDOImport:
 				bm.to_mesh(me)
 				bm.free()
 				
-				# Set custom normals
-				#me.use_auto_smooth = True
-				#normals = []
-				#for vertex_group in mesh.vertex_groups:
-				#   normal = (vertex_group.vertex_data[3], vertex_group.vertex_data[5], vertex_group.vertex_data[4])
-				#   normals.append(normal)
-				#me.normals_split_custom_set_from_vertices(normals)
+				# Convert normals to Blender axes like the vertices
+				if mesh.has_vertex_data("Normal"):
+					# Zero-area faces have no valid normal and would spoil the custom normals of the faces around them
+					zero_area = [polygon for polygon in me.polygons if polygon.area <= 1e-12]
+					if zero_area:
+						edge_indices = {key: index for index, key in enumerate(me.edge_keys)}
+						for polygon in zero_area:
+							for edge_key in polygon.edge_keys:
+								me.edges[edge_indices[edge_key]].use_edge_sharp = True
+					rotation = ldo.axis_conversion_matrix.to_3x3()
+					me.normals_split_custom_set_from_vertices([(rotation @ vertex_group.get_value("Normal", mesh.vertex_format)).normalized()
+															   for vertex_group in mesh.vertex_groups])
 			
 			# Parent objects and set names
 			for child_ID, info in hierarchy_dict.items():
