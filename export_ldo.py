@@ -237,7 +237,7 @@ class LDOExport:
 					material_animation = mtl.get("ldo_animation", object_name) if material_flags & ldo.Material.FLAG_ANIMATED else None
 
 					material = ldo.Material(material_name, material_flags,
-											material_color1, None,
+											material_color1, None, #FLAG_COLORED2 is unused, so color2 is never set
 											material_reflectivity, material_texture,
 											material_emissive_strength, material_specularity,
 											material_specmap, material_animation)

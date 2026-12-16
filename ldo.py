@@ -21,7 +21,7 @@ def debug_print(*args):
 @dataclass
 class Material:
 	FLAG_COLORED1   	= 0b0000_0001
-	FLAG_COLORED2   	= 0b0000_0010
+	FLAG_COLORED2   	= 0b0000_0010 # Unused. Set in no game file, ignored by the importer and exporter
 	FLAG_REFLECTIVE 	= 0b0000_0100
 	FLAG_TEXTURED   	= 0b0000_1000
 	FLAG_5  			= 0b0001_0000

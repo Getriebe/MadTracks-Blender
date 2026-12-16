@@ -58,11 +58,7 @@ class LDOImport:
 				mtl.use_backface_culling = True
 				bsdf = mtl.node_tree.nodes["Principled BSDF"]
 				
-				color = (255, 255, 255)
-				if flags & ldo.Material.FLAG_COLORED2:
-					color = material.color2
-				elif flags & ldo.Material.FLAG_COLORED1:
-					color = material.color1
+				color = material.color1 if flags & ldo.Material.FLAG_COLORED1 else (255, 255, 255) # FLAG_COLORED2 is unused
 				color_node = mtl.node_tree.nodes.new("ShaderNodeRGB")
 				color_node.outputs["Color"].default_value = [color[0] / 255.0, color[1] / 255.0, color[2] / 255.0, 1.0]
 				
@@ -95,7 +91,7 @@ class LDOImport:
 						mtl.node_tree.links.new(bsdf.inputs["Alpha"], clip_node.outputs["Value"])
 					compat.set_transparent(mtl)
 					
-					if flags & (ldo.Material.FLAG_COLORED1 | ldo.Material.FLAG_COLORED2):
+					if flags & ldo.Material.FLAG_COLORED1:
 						mtl.node_tree.links.new(mix_node.inputs["Color1"], texture_node.outputs["Color"])
 						mtl.node_tree.links.new(mix_node.inputs["Color2"], color_node.outputs["Color"])
 					else: # Texture without a color: linked directly, which the exporter writes without FLAG_COLORED1
@@ -103,7 +99,7 @@ class LDOImport:
 						mtl.node_tree.nodes.remove(color_node)
 						mtl.node_tree.links.new(bsdf.inputs["Base Color"], texture_node.outputs["Color"])
 				else:
-					if flags & (ldo.Material.FLAG_COLORED1 | ldo.Material.FLAG_COLORED2):
+					if flags & ldo.Material.FLAG_COLORED1:
 						mtl.node_tree.links.new(bsdf.inputs["Base Color"], color_node.outputs["Color"])
 					else: # Neither color nor texture: Base Color stays at Blender's default, which the exporter writes without a color
 						mtl.node_tree.nodes.remove(color_node)
