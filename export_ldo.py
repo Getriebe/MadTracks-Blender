@@ -11,8 +11,31 @@ def clamp(val, minv, maxv):
 # The export cannot set these flags from the material (animated and unknown ones). Taken from the "ldo_flags" property, which the importer sets
 UNSHOWN_MATERIAL_FLAGS = ldo.Material.FLAG_5 | ldo.Material.FLAG_ANIMATED | 0x0400 | 0x0800 | 0x1000
 
+DEFAULT_BASE_COLOR = (0.8, 0.8, 0.8, 1.0) # Principled BSDF, Blender 3.x and 4.x
+
 def color_to_bytes(color): # RGB 0-1 -> RGBA 0-255
 	return tuple(round(clamp(c, 0.0, 1.0) * 255) for c in color[:3]) + (255,)
+
+def bsdf_alpha(bsdf):
+	"""Returns (alpha, uses_texture_alpha) of a Principled BSDF.
+	Alpha unlinked                                     -> (its value, False)
+	Alpha linked to an Image Texture                   -> (1.0, True)
+	Alpha linked to a Math node (Multiply) that takes
+	an Image Texture's alpha and a constant            -> (the constant, True)
+	Anything else, e.g. the importer's "Alpha Clip"    -> (1.0, False). Alpha tested, the material stays opaque
+	"""
+	alpha_input = bsdf.inputs["Alpha"]
+	if not alpha_input.is_linked:
+		return alpha_input.default_value, False
+	node = alpha_input.links[0].from_node
+	if node.bl_idname == "ShaderNodeTexImage":
+		return 1.0, True
+	if node.bl_idname == "ShaderNodeMath" and node.operation == 'MULTIPLY':
+		linked = [socket for socket in node.inputs[:2] if socket.is_linked]
+		constants = [socket.default_value for socket in node.inputs[:2] if not socket.is_linked]
+		if len(linked) == 1 and linked[0].links[0].from_node.bl_idname == "ShaderNodeTexImage":
+			return constants[0], True
+	return 1.0, False
 
 def image_base_name(image):
 	"""Texture name as stored in the game: file name without extension"""
@@ -150,10 +173,10 @@ class LDOExport:
 					bsdf = mtl.node_tree.nodes["Principled BSDF"]
 					color_input = bsdf.inputs["Base Color"]
 					if len(color_input.links) <= 0:
-						ldo.debug_print("LDO: Material {} has nodes not enabled".format(material_name))
-						material_flags |= ldo.Material.FLAG_COLORED1
-						col1 = color_input.default_value
-						material_color1 = color_to_bytes(col1)
+						# Base Color untouched and no color flag is set, like imported materials without one
+						if any(abs(value - default) > 1e-4 for value, default in zip(color_input.default_value, DEFAULT_BASE_COLOR)):
+							material_flags |= ldo.Material.FLAG_COLORED1
+							material_color1 = color_to_bytes(color_input.default_value)
 					else:
 						color_input = color_input.links[0].from_node
 						if color_input.bl_idname == "ShaderNodeMixRGB": # Color and texture
@@ -171,11 +194,15 @@ class LDOExport:
 						elif color_input.bl_idname == "ShaderNodeTexImage": # Texture without a color
 							material_flags  |= ldo.Material.FLAG_TEXTURED
 							material_texture = image_base_name(color_input.image)
-						# Alpha linked from a texture => blended and flag. "Alpha Clip" node => alpha test and no flag
-						alpha_input = bsdf.inputs["Alpha"]
-						if (material_flags & ldo.Material.FLAG_TEXTURED and alpha_input.is_linked
-								and alpha_input.links[0].from_node.bl_idname == "ShaderNodeTexImage"):
-							material_flags |= ldo.Material.FLAG_TRANSPARENT
+					# FLAG_TRANSPARENT is set if the texture's alpha is used, or if the alpha is below 1.
+					# The alpha below 1 is written as the alpha of color1. Without a color, color1 becomes white
+					alpha, uses_texture_alpha = bsdf_alpha(bsdf)
+					alpha_byte = round(clamp(alpha, 0.0, 1.0) * 255)
+					if uses_texture_alpha or alpha_byte < 255:
+						material_flags |= ldo.Material.FLAG_TRANSPARENT
+					if alpha_byte < 255:
+						material_flags |= ldo.Material.FLAG_COLORED1
+						material_color1 = (material_color1 or (255, 255, 255)) + (alpha_byte,)
 					
 					# color x strength is the emission the shader produces. Defaults are black x 1 (Blender 3.x) and white x 0 (4.x)
 					# The format stores one brightness, so a colored emission is exported as its brightest channel

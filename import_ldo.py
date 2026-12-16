@@ -68,6 +68,7 @@ class LDOImport:
 				
 				compat.bsdf_input(bsdf, "Roughness").default_value = 0.0
 				compat.bsdf_input(bsdf, "Specular").default_value = 0.0
+				alpha = material.color1[3] / 255.0 if flags & ldo.Material.FLAG_COLORED1 else 1.0
 					
 				if flags & ldo.Material.FLAG_TEXTURED: 
 					texture_node = mtl.node_tree.nodes.new("ShaderNodeTexImage")
@@ -76,8 +77,15 @@ class LDOImport:
 					mix_node = mtl.node_tree.nodes.new("ShaderNodeMixRGB")
 					mix_node.blend_type = 'MULTIPLY'
 					mtl.node_tree.links.new(bsdf.inputs["Base Color"], mix_node.outputs["Color"])
-					if flags & ldo.Material.FLAG_TRANSPARENT: # Alpha blend
-						mtl.node_tree.links.new(bsdf.inputs["Alpha"], texture_node.outputs["Alpha"])
+					if flags & ldo.Material.FLAG_TRANSPARENT: # Alpha blend, multiplied with the alpha of the color
+						alpha_output = texture_node.outputs["Alpha"]
+						if alpha < 1.0:
+							multiply_node = mtl.node_tree.nodes.new("ShaderNodeMath")
+							multiply_node.operation = 'MULTIPLY'
+							mtl.node_tree.links.new(multiply_node.inputs[0], alpha_output)
+							multiply_node.inputs[1].default_value = alpha
+							alpha_output = multiply_node.outputs["Value"]
+						mtl.node_tree.links.new(bsdf.inputs["Alpha"], alpha_output)
 					else: # Alpha tested (decals)
 						clip_node = mtl.node_tree.nodes.new("ShaderNodeMath")
 						clip_node.name = clip_node.label = "Alpha Clip"
@@ -95,7 +103,13 @@ class LDOImport:
 						mtl.node_tree.nodes.remove(color_node)
 						mtl.node_tree.links.new(bsdf.inputs["Base Color"], texture_node.outputs["Color"])
 				else:
-					mtl.node_tree.links.new(bsdf.inputs["Base Color"], color_node.outputs["Color"])
+					if flags & (ldo.Material.FLAG_COLORED1 | ldo.Material.FLAG_COLORED2):
+						mtl.node_tree.links.new(bsdf.inputs["Base Color"], color_node.outputs["Color"])
+					else: # Neither color nor texture: Base Color stays at Blender's default, which the exporter writes without a color
+						mtl.node_tree.nodes.remove(color_node)
+					if flags & ldo.Material.FLAG_TRANSPARENT or alpha < 1.0:
+						bsdf.inputs["Alpha"].default_value = alpha
+						compat.set_transparent(mtl)
 				
 				if flags & ldo.Material.FLAG_EMISSIVE:
 					# White, as the color defaults to black in Blender 3.x. The exporter reads back color x strength

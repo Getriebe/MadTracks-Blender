@@ -65,9 +65,12 @@ Requirements:
 - Meshes must be **triangulated** (Triangulate modifier or *Face &#8594; Triangulate Faces*).
 - Each mesh needs at least one material, at most **4 UV maps** and at most **1 color attribute**.
 - Materials are read from the **Principled BSDF**:
-  - *Base Color* &#8592; a plain color, an **Image Texture**, an **RGB** node, or a **MixRGB** node (Color1 = texture, Color2 = RGB)
+  - *Base Color* &#8592; a plain color, an **Image Texture**, an **RGB** node, or a **MixRGB** node (Color1 = texture, Color2 = RGB).
+    If left at Blender's default (0.8 grey), the exported material has no color (no flag)
+  - *Alpha* &#8592; a value below 1 or the Image Texture's alpha, with a possible **Math** node (*Multiply*) by a constant, makes it transparent.
+    An *Alpha Clip* node (*Greater Than*) keeps it opaque
   - *Roughness* &#8592; an Image Texture is exported as the reflection/specular map
-  - *Emission* &#8592; exported as emissive if any rgb channel is above 0.05
+  - *Emission* &#8592; Emission Color × Emission Strength, exported as emissive if above 0.01
 - Texture names are written without their extension (`wood.png` &#8594; `wood`).
 - Enable **Old version** to write the format used before the Steam release.
 
