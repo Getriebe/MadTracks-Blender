@@ -94,14 +94,14 @@ class LDOImport:
 					if flags & ldo.Material.FLAG_COLORED1:
 						mtl.node_tree.links.new(mix_node.inputs["Color1"], texture_node.outputs["Color"])
 						mtl.node_tree.links.new(mix_node.inputs["Color2"], color_node.outputs["Color"])
-					else: # Texture without a color: linked directly, which the exporter writes without FLAG_COLORED1
+					else: # A texture without a color is linked directly. The exporter writes it without FLAG_COLORED1
 						mtl.node_tree.nodes.remove(mix_node)
 						mtl.node_tree.nodes.remove(color_node)
 						mtl.node_tree.links.new(bsdf.inputs["Base Color"], texture_node.outputs["Color"])
 				else:
 					if flags & ldo.Material.FLAG_COLORED1:
 						mtl.node_tree.links.new(bsdf.inputs["Base Color"], color_node.outputs["Color"])
-					else: # Neither color nor texture: Base Color stays at Blender's default, which the exporter writes without a color
+					else: # Without color and texture, Base Color stays at Blender's default. The exporter writes it without a color
 						mtl.node_tree.nodes.remove(color_node)
 					if flags & ldo.Material.FLAG_TRANSPARENT or alpha < 1.0:
 						bsdf.inputs["Alpha"].default_value = alpha

@@ -137,7 +137,7 @@ class LDLImport:
 			print("LDL: Applying lightmap " + name + " to object " + instance_collection.name)
 			# Only the first atomic is lightmapped
 			indexed_meshes = { child.data["ldo_mesh_index"]: child for child in mesh_candidates if child.data.get("ldo_atomic_index") == 0 }
-			# Imported before the indices were stored: need to guess by number of vertices
+			# Imported before the indices were stored, so guess by the number of vertices
 			other_meshes = [child for child in mesh_candidates if "ldo_mesh_index" not in child.data]
 			
 			for iml, mesh_lightmap in enumerate(object_lightmap.mesh_lightmaps):

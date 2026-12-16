@@ -38,7 +38,7 @@ def bsdf_alpha(bsdf):
 	return 1.0, False
 
 def image_base_name(image):
-	"""Texture name as stored in the game: file name without extension"""
+	"""Texture name as stored in the game, which is the file name without extension"""
 	if image.filepath:
 		name = bpy.path.basename(image.filepath) # Real file name, never has a Blender suffix
 	else:
@@ -105,7 +105,7 @@ def split_uv_seams(me):
 
 def calculate_bounds(points):
 	"""Bounding sphere (center x, y, z, radius) around points, a numpy array of shape (vertex count, 3) in game axes.
-	Like the original files: the center of the bounding box, and the distance to the farthest point plus 0.1%"""
+	Like the original files, the center is the middle of the bounding box and the radius is the distance to the farthest point plus 0.1%"""
 	if not len(points):
 		return mathutils.Vector((0.0, 0.0, 0.0, 0.0))
 	center = (points.min(0) + points.max(0)) / 2
@@ -113,7 +113,7 @@ def calculate_bounds(points):
 	return mathutils.Vector((*center, radius))
 
 def atomic_bounds(hierarchy_root, mesh_points):
-	"""Bounding sphere around all meshes of an atomic, with the node transforms applied. mesh_points: {mesh_ID: points}"""
+	"""Bounding sphere around all meshes of an atomic, with the node transforms applied. mesh_points maps each mesh_ID to its points"""
 	world_points = []
 	def walk(node, parent_matrix):
 		matrix = parent_matrix @ node.translation if node.translation is not None else parent_matrix
@@ -233,7 +233,7 @@ class LDOExport:
 					stored_flags = mtl.get("ldo_flags")
 					if stored_flags is not None:
 						material_flags |= stored_flags & UNSHOWN_MATERIAL_FLAGS
-					# The old version stores the name of the animation: the object name, if the material comes from Steam
+					# The old version stores the name of the animation. For a material from Steam, that is the object name
 					material_animation = mtl.get("ldo_animation", object_name) if material_flags & ldo.Material.FLAG_ANIMATED else None
 
 					material = ldo.Material(material_name, material_flags,
@@ -262,12 +262,12 @@ class LDOExport:
 				if meOriginal is None: # Skip dummies
 					continue
 				
-				# Work on a copy, split along UV seams: a vertex of the ldo has exactly one UV per map
+				# Work on a copy, split along UV seams. A vertex of the ldo has exactly one UV per map
 				me = bpy.data.meshes.new_from_object(object)
 				me.name = object.data.name + "_uv_split"
 				object.data = me
 				split_uv_seams(me)
-				bpy.context.view_layer.update() # The object uses a new mesh now: without this, the normal transfer below gives wrong normals
+				bpy.context.view_layer.update() # The object uses a new mesh now. Without this update, the normal transfer below gives wrong normals
 
 				bpy.context.view_layer.objects.active = object # For applying the modifier below
 				
@@ -320,7 +320,7 @@ class LDOExport:
 					grp = ldo.VertexGroup([])
 					grp.set_value("Vertex", mesh_vertex_format, vertex.co)
 					
-					# A corner of a face with area: zero-area faces have no valid normal
+					# Take a corner of a face with area, because zero-area faces have no valid normal
 					link_loop = next((loop for loop in vertex.link_loops if loop.face.calc_area() > 1e-12), vertex.link_loops[0])
 					original_normal = me.loops[link_loop.index].normal
 					grp.set_value("Normal", mesh_vertex_format, ldo.inverse_axis_conversion_matrix @ original_normal)
@@ -364,7 +364,7 @@ class LDOExport:
 						   or atomic_materials[idm].flags & animated_transparent == animated_transparent
 						   for idm in index_group_dict):
 					mesh_flags |= ldo.Mesh.FLAG_LIGHTMAPPED
-				if "ldo_flags" in meOriginal: # Imported: keep the original flags, the rule above has exceptions
+				if "ldo_flags" in meOriginal: # Imported meshes keep their original flags, because the rule above has exceptions
 					mesh_flags = len(mesh_vertex_format) | (meOriginal["ldo_flags"] & ~0xFF)
 				
 				object.matrix_world = object_matrix_backup
