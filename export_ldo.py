@@ -202,7 +202,7 @@ class LDOExport:
 						material_flags |= ldo.Material.FLAG_TRANSPARENT
 					if alpha_byte < 255:
 						material_flags |= ldo.Material.FLAG_COLORED1
-						material_color1 = (material_color1 or (255, 255, 255)) + (alpha_byte,)
+						material_color1 = (material_color1 or (255, 255, 255, 255))[:3] + (alpha_byte,)
 					
 					# color x strength is the emission the shader produces. Defaults are black x 1 (Blender 3.x) and white x 0 (4.x)
 					# The format stores one brightness, so a colored emission is exported as its brightest channel
