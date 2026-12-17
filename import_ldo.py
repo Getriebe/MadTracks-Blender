@@ -68,11 +68,11 @@ class LDOImport:
 					shader.texture_node(shader_node).image = load_texture(texture_path, material.texture)
 				if flags & ldo.Material.FLAG_EMISSIVE:
 					inputs["Emission Strength"].default_value = material.emissive_strength
-				if flags & ldo.Material.FLAG_REFLECTIVE:
-					inputs["Highlight Exponent"].default_value = material.reflectivity
-				if flags & ldo.Material.FLAG_REFLECTMAP:
-					shader.reflection_map_node(shader_node).image = load_texture(texture_path, material.specmap)
-					inputs["Reflection Strength"].default_value = material.specularity
+				if flags & ldo.Material.FLAG_SPECULAR:
+					inputs["Highlight Exponent"].default_value = material.specularity
+				if flags & ldo.Material.FLAG_ENVMAP:
+					shader.reflection_map_node(shader_node).image = load_texture(texture_path, material.envmap)
+					inputs["Reflection Strength"].default_value = material.envmapcoeff
 				
 				materials.append(mtl)
 				

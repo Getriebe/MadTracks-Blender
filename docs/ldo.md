@@ -97,27 +97,61 @@ Optional fields are **only present if their flag is set**. &#9888;&#65039; **`fl
 | &#8594; | `u32` | always | `flags` | See below |
 | &#8594; | `color` | `0x001` | `color1` | Multiplied with the texture |
 | &#8594; | `color` | `0x002` | `color2` | Never used |
-| &#8594; | `f32` | `0x004` | `reflectivity` | Always 10.0 |
+| &#8594; | `f32` | `0x004` | `specularity` | Phong exponent of the sun's highlight. Always 10.0 |
 | &#8594; | `string` | `0x008` | `texture` | File name without extension |
 | &#8594; | `f32` | `0x040` | `emissive_strength` | |
-| &#8594; | `f32` | `0x080` | `specularity` | |
-| &#8594; | `string` | `0x080` | `specmap` | Reflection texture without extension, e.g. `reflet05` |
+| &#8594; | `f32` | `0x080` | `envmapcoeff` | How strongly `envmap` is added to the lit color, 0.03 to 1.0, mostly 0.15 |
+| &#8594; | `string` | `0x080` | `envmap` | Reflection texture without extension, e.g. `reflet05`. Looked up as a cube map, see [Reflection and highlight](#reflection-and-highlight) |
 | &#8594; | `string` | `0x100`, **original only** | | Name of the material animation |
 
 | Flag | Name | Adds data | Description |
 |---|---|:-:|---|
 | `0x0001` | `FLAG_COLORED1` | yes | |
 | `0x0002` | `FLAG_COLORED2` | yes | Never set |
-| `0x0004` | `FLAG_REFLECTIVE` | yes | Car bodies and similar |
+| `0x0004` | `FLAG_SPECULAR` | yes | Car bodies and similar |
 | `0x0008` | `FLAG_TEXTURED` | yes | |
 | `0x0010` | `FLAG_5` | no | Unknown. Only `Balle_Golf_HaloFace` and `Flag_Unlock_Halo` |
-| `0x0020` | `FLAG_TRANSPARENT` | no | Alpha blended |
+| `0x0020` | `FLAG_TRANSPARENT` | no | Alpha blended, and alpha 0 cut out. The add-on also sets it for an alpha of `color1` below 1 |
 | `0x0040` | `FLAG_EMISSIVE` | yes | |
-| `0x0080` | `FLAG_REFLECTMAP` | yes | |
+| `0x0080` | `FLAG_ENVMAP` | yes | |
 | `0x0100` | | Original: yes<br>Steam: no | Animated material. On Steam, the animation is `<material name>.lda` in `Gfx/Anims/Materials/` |
 | `0x0400` | | no | Particle material. Original only |
 | `0x0800` | | no | Unknown. Mostly high detail water |
 | `0x1000` | | no | Unknown. Only `Bonus_champforce_living` |
+
+### Reflection and highlight
+
+In `BasicEnvMap.fx` of the original release, the reflection texture is looked up with the reflected view direction and
+added to the lit color, unlit and without Fresnel, scaled by `g_EnvMapCoeff`. The sun's highlight is Phong, with the exponent
+`g_MaterialSpecular` (default 15). Judging by the value ranges, `envmapcoeff` feeds `g_EnvMapCoeff` and `specularity` the exponent.
+Where `MadTracks.exe` passes the fields to the shader was not traced.
+
+The highlight is `DirSpecColor × pow(max(0, dot(reflected view, sun)), specularity)`, added unlit and masked by the texture alpha.
+
+`envmap` is a cube map. Every reflective shader (`BasicEnvMap`, `Car`, `CarGlass`, `ShinyIllum`, `BasicBumpEnvMap`) samples it
+with `texCUBE`, at the reflected view direction in world space, which has the axes of the `.ldo` and level files. `MadTracks.exe` loads reflection
+textures with `D3DXCreateCubeTextureFromFileInMemoryEx` and only falls back to a flat texture if that fails.
+
+| Texture | Uses in Steam models | Steam file | Original file |
+|---|---|---|---|
+| `reflet05` | 123 | Cube DDS, 256 per face | Flat fish-eye PNG |
+| `reflet07`, `reflet08`, `reflet09`, `bubbleenv` | 19 | Cube DDS | Flat PNG, `bubbleenv` is a cube |
+| `reflet02`, `reflet03`, `reflet06`, `Cops_env`, `FRA_Musee_Reflet` | 8 | Flat | Flat |
+
+What the game shows for a flat texture isn't known. The cube load fails and a flat texture ends up on a cube sampler.
+
+### Transparency and self illumination
+
+`FLAG_TRANSPARENT` turns on alpha blending (`SRCALPHA`, `INVSRCALPHA`) and alpha testing for the material, in `MadTracks.exe` (Steam, around `0x573321`).
+The alpha test compares with `ALPHAREF` 0 and `GREATER`, set once at startup, so it only discards alpha 0. The alpha is texture alpha × alpha of `color1`.
+Without the flag, the material is drawn opaque and the texture alpha is not used.
+The alpha of `color1` is then ignored too, so the export of the add-on sets the flag for an alpha below 1.
+
+`emissive_strength` is `g_MaterialSelfIllum`. Without a lightmap the shader computes texture × (lighting × `color1` + strength), so the texture glows without the color.
+With a lightmap it computes texture × `color1` × min(1, strength + lightmap).
+
+`FLAG_SPECULAR` and `FLAG_ENVMAP` are independent. About 53 Steam materials have a reflection map without the highlight,
+and the `Hunter_*` materials of the original release have the highlight without a reflection map.
 
 ## Mesh
 
@@ -143,7 +177,7 @@ Optional fields are **only present if their flag is set**. &#9888;&#65039; **`fl
 
 The meaning of `0x0100` is derived from the `.ldl` files. It is never set on meshes with UVW.
 
-> `export_ldo.py` sets `0x0100` unless a material of the mesh has `FLAG_REFLECTMAP`.
+> `export_ldo.py` sets `0x0100` unless a material of the mesh has `FLAG_ENVMAP`.
 
 ### Particle meshes (original only)
 

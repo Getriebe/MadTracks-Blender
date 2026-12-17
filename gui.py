@@ -253,10 +253,10 @@ MATERIAL_PROPERTIES = {
 	"madtracks_emission_strength": lambda: shader_input_property("Emission Strength", FloatProperty,
 		"emissive_strength (FLAG_EMISSIVE if above 0). The texture glows with this strength, without the color", min=0.0, soft_max=2.0),
 	"madtracks_highlight_exponent": lambda: shader_input_property("Highlight Exponent", FloatProperty,
-		"reflectivity (FLAG_REFLECTIVE if above 0). Phong exponent of the sun's highlight, higher is smaller and sharper. "
+		"specularity (FLAG_SPECULAR if above 0). Phong exponent of the sun's highlight, higher is smaller and sharper. "
 		"0 is off, the game files use 10. Masked by the texture alpha", min=0.0, soft_max=100.0),
 	"madtracks_reflection_strength": lambda: shader_input_property("Reflection Strength", FloatProperty,
-		"specularity. How strongly the reflection map is added on top, unlit. Mostly 0.15 in the game files", min=0.0, soft_max=1.0),
+		"envmapcoeff. How strongly the reflection map is added on top, unlit. Mostly 0.15 in the game files", min=0.0, soft_max=1.0),
 }
 
 def register_properties():

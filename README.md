@@ -81,9 +81,9 @@ Requirements:
   | *Alpha* | Alpha of `color1`. Below 1 also writes `FLAG_TRANSPARENT`, as if *Alpha Blend+Cut* were on | *Alpha* below 1, or the constant of a **Math** node (*Multiply*) with the Image Texture's alpha. Below 1 also writes `FLAG_TRANSPARENT` |
   | *Alpha Blend+Cut* | `FLAG_TRANSPARENT`. On blends with *Alpha* × texture alpha and cuts out alpha 0. Off is opaque, like in the game, which ignores the texture alpha then. *Alpha* below 1 also sets the flag | *Alpha* &#8592; the Image Texture's alpha, directly or through that Math node. An *Alpha Clip* node (*Greater Than*) keeps it opaque |
   | *Emission Strength* | `emissive_strength` (`FLAG_EMISSIVE`), if above 0. The texture glows with it, without the color, like in the game | Brightest channel of *Emission Color* × *Emission Strength*, if above 0.01 |
-  | *Highlight Exponent* | `reflectivity`, the sun's highlight (`FLAG_REFLECTIVE`), if above 0. The game files use 10. Computed like the game's Phong highlight | None. 10 whenever there is a reflection map |
-  | *Reflection Map* | The image of the **Environment Texture** connected here is the reflection map (`specmap`, `FLAG_REFLECTMAP`). Without an image there is none | *Roughness* &#8592; an **Image Texture** |
-  | *Reflection Strength* | `specularity`, how strongly the reflection map is added | *Specular* (*Specular IOR Level* in Blender 4) |
+  | *Highlight Exponent* | `specularity`, the sun's highlight (`FLAG_SPECULAR`), if above 0. The game files use 10. Computed like the game's Phong highlight | None. 10 whenever there is a reflection map |
+  | *Reflection Map* | The image of the **Environment Texture** connected here is the reflection map (`envmap`, `FLAG_ENVMAP`). Without an image there is none | *Roughness* &#8592; an **Image Texture** |
+  | *Reflection Strength* | `envmapcoeff`, how strongly the reflection map is added | *Specular* (*Specular IOR Level* in Blender 4) |
   | *Lightmap* | Not exported. Importing a level with lightmaps connects them here | Not exported. Importing a level multiplies them into *Base Color* |
 - Texture names are written without their extension (`wood.png` &#8594; `wood`).
 - Enable **Old version** to write the format used before the Steam release.

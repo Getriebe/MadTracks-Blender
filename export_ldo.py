@@ -47,7 +47,7 @@ def image_base_name(image):
 
 def principled_material_fields(mtl):
 	"""Fields of a material whose Surface is a Principled BSDF. Materials imported by older versions, or made by hand.
-	Returns (flags, color1, texture, reflectivity, emissive_strength, specularity, specmap)"""
+	Returns (flags, color1, texture, specularity, emissive_strength, envmapcoeff, envmap)"""
 	material_flags = 0
 
 	material_color1 = None
@@ -95,34 +95,34 @@ def principled_material_fields(mtl):
 		material_flags |= ldo.Material.FLAG_EMISSIVE
 		material_emissive_strength = emission
 
-	material_specmap = None
-	material_specularity = None
+	material_envmap = None
+	material_envmapcoeff = None
 	spec_input = bsdf.inputs["Roughness"]
 	if spec_input.links is not None and len(spec_input.links) > 0:
 		spec_input = spec_input.links[0]
 		if spec_input is not None:
 			spec_input = spec_input.from_node
 			if spec_input.bl_idname == "ShaderNodeTexImage":
-				material_flags |= ldo.Material.FLAG_REFLECTMAP
-				material_specmap = image_base_name(spec_input.image)
-				material_specularity = compat.bsdf_input(bsdf, "Specular").default_value
+				material_flags |= ldo.Material.FLAG_ENVMAP
+				material_envmap = image_base_name(spec_input.image)
+				material_envmapcoeff = compat.bsdf_input(bsdf, "Specular").default_value
 
-	material_reflectivity = None
-	if material_flags & ldo.Material.FLAG_REFLECTMAP:
-		material_flags |= ldo.Material.FLAG_REFLECTIVE
-		material_reflectivity = 10.0
-	return (material_flags, material_color1, material_texture, material_reflectivity,
-			material_emissive_strength, material_specularity, material_specmap)
+	material_specularity = None
+	if material_flags & ldo.Material.FLAG_ENVMAP:
+		material_flags |= ldo.Material.FLAG_SPECULAR
+		material_specularity = 10.0
+	return (material_flags, material_color1, material_texture, material_specularity,
+			material_emissive_strength, material_envmapcoeff, material_envmap)
 
 def get_mt_shader_material_fields(node):
 	"""Fields of a material whose Surface is the MadTracks Shader. Values are read from its inputs, links are ignored,
 	except for the Image Texture on Texture and the Environment Texture on Reflection Map.
-	Returns (flags, color1, texture, reflectivity, emissive_strength, specularity, specmap)"""
+	Returns (flags, color1, texture, specularity, emissive_strength, envmapcoeff, envmap)"""
 	def linked_node(socket):
 		return socket.links[0].from_node if socket.is_linked else None
 	inputs = node.inputs
 	flags = 0
-	color1 = texture = reflectivity = emissive_strength = specularity = specmap = None
+	color1 = texture = specularity = emissive_strength = envmapcoeff = envmap = None
 	if shader.is_on(inputs["Use Color"]):
 		flags |= ldo.Material.FLAG_COLORED1
 		color1 = color_to_bytes(inputs["Color"].default_value)
@@ -142,14 +142,14 @@ def get_mt_shader_material_fields(node):
 		flags |= ldo.Material.FLAG_EMISSIVE
 		emissive_strength = inputs["Emission Strength"].default_value
 	if inputs["Highlight Exponent"].default_value > 0.0:
-		flags |= ldo.Material.FLAG_REFLECTIVE
-		reflectivity = inputs["Highlight Exponent"].default_value
+		flags |= ldo.Material.FLAG_SPECULAR
+		specularity = inputs["Highlight Exponent"].default_value
 	environment_node = linked_node(inputs["Reflection Map"])
 	if environment_node is not None and environment_node.bl_idname == "ShaderNodeTexEnvironment" and environment_node.image is not None:
-		flags |= ldo.Material.FLAG_REFLECTMAP
-		specmap = image_base_name(environment_node.image)
-		specularity = inputs["Reflection Strength"].default_value
-	return flags, color1, texture, reflectivity, emissive_strength, specularity, specmap
+		flags |= ldo.Material.FLAG_ENVMAP
+		envmap = image_base_name(environment_node.image)
+		envmapcoeff = inputs["Reflection Strength"].default_value
+	return flags, color1, texture, specularity, emissive_strength, envmapcoeff, envmap
 
 def is_particle(object):
 	"""Empty that stands for a particle mesh of the original version, see import_ldo.py"""
@@ -274,8 +274,8 @@ class LDOExport:
 					material_name = mtl.name # Suffix is removed below, if the name stays unique
 					group_node = shader.find_mt_shader_node(mtl)
 					fields = get_mt_shader_material_fields(group_node) if group_node is not None else principled_material_fields(mtl)
-					(material_flags, material_color1, material_texture, material_reflectivity,
-					 material_emissive_strength, material_specularity, material_specmap) = fields
+					(material_flags, material_color1, material_texture, material_specularity,
+					 material_emissive_strength, material_envmapcoeff, material_envmap) = fields
 					
 					stored_flags = mtl.get("ldo_flags")
 					if stored_flags is not None:
@@ -285,9 +285,9 @@ class LDOExport:
 
 					material = ldo.Material(material_name, material_flags,
 											material_color1, None, #FLAG_COLORED2 is unused, so color2 is never set
-											material_reflectivity, material_texture,
-											material_emissive_strength, material_specularity,
-											material_specmap, material_animation)
+											material_specularity, material_texture,
+											material_emissive_strength, material_envmapcoeff,
+											material_envmap, material_animation)
 					
 					material_dict[mtl.name] = len(atomic_materials)
 					atomic_materials.append(material)
@@ -407,7 +407,7 @@ class LDOExport:
 				# Like the game files, except GER_Eau_High (Steam) and Uk_Golf_Fountain
 				animated_transparent = ldo.Material.FLAG_ANIMATED | ldo.Material.FLAG_TRANSPARENT
 				mesh_flags = len(mesh_vertex_format)
-				if not any(atomic_materials[idm].flags & ldo.Material.FLAG_REFLECTMAP
+				if not any(atomic_materials[idm].flags & ldo.Material.FLAG_ENVMAP
 						   or atomic_materials[idm].flags & animated_transparent == animated_transparent
 						   for idm in index_group_dict):
 					mesh_flags |= ldo.Mesh.FLAG_LIGHTMAPPED

@@ -21,9 +21,9 @@ INPUTS = (
 	("Alpha",               "NodeSocketFloatFactor", 1.0,                  None, "Alpha of color1. Below 1 also writes FLAG_TRANSPARENT, like Alpha Blend+Cut on"),
 	("Alpha Blend+Cut",     "NodeSocketFloatFactor", 0.0,                  None, "FLAG_TRANSPARENT. On blends with alpha x texture alpha and cuts out alpha 0, off is opaque. Alpha below 1 turns it on too"),
 	("Emission Strength",   "NodeSocketFloat",       0.0,                  0.0,  "emissive_strength, the texture glows with it. Above 0 writes FLAG_EMISSIVE"),
-	("Highlight Exponent",  "NodeSocketFloat",       0.0,                  0.0,  "reflectivity, the Phong exponent of the sun's highlight. 0 is off, the game files use 10"),
+	("Highlight Exponent",  "NodeSocketFloat",       0.0,                  0.0,  "specularity, the Phong exponent of the sun's highlight. 0 is off, the game files use 10"),
 	("Reflection Map",      "NodeSocketColor",       (0.0, 0.0, 0.0, 1.0), None, "Connect an Environment Texture (Mirror Ball projection, Vector from Texture Coordinate > Reflection)"),
-	("Reflection Strength", "NodeSocketFloat",       0.15,                 0.0,  "specularity, how strongly the reflection map is added"),
+	("Reflection Strength", "NodeSocketFloat",       0.15,                 0.0,  "envmapcoeff, how strongly the reflection map is added"),
 	("Lightmap",            "NodeSocketColor",       (1.0, 1.0, 1.0, 1.0), None, "Connect a lightmap texture of the level. Multiplies the color, not exported"),
 )
 

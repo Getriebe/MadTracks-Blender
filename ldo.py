@@ -22,23 +22,23 @@ def debug_print(*args):
 class Material:
 	FLAG_COLORED1   	= 0b0000_0001
 	FLAG_COLORED2   	= 0b0000_0010 # Unused. Set in no game file, ignored by the importer and exporter
-	FLAG_REFLECTIVE 	= 0b0000_0100
+	FLAG_SPECULAR   	= 0b0000_0100
 	FLAG_TEXTURED   	= 0b0000_1000
 	FLAG_5  			= 0b0001_0000
 	FLAG_TRANSPARENT	= 0b0010_0000 # Alpha blend and cut (at 0). The export also sets it for an alpha of color1 below 1
 	FLAG_EMISSIVE   	= 0b0100_0000
-	FLAG_REFLECTMAP 	= 0b1000_0000
+	FLAG_ENVMAP     	= 0b1000_0000
 	FLAG_ANIMATED   	= 0x0100
 	
 	name				: str
 	flags   			: int
 	color1  			: Tuple[int]	  # FLAG_COLORED1, RGBA 0-255
 	color2  			: Tuple[int]	  # FLAG_COLORED2, RGBA 0-255
-	reflectivity		: float 		  # FLAG_REFLECTIVE, Phong exponent of the sun's highlight (not a reflection strength)
+	specularity 		: float 		  # FLAG_SPECULAR, Phong exponent of the sun's highlight
 	texture 			: str   		  # FLAG_TEXTURED
 	emissive_strength   : float 		  # FLAG_EMISSIVE
-	specularity 		: float 		  # FLAG_REFLECTMAP, how strongly specmap is added (not a highlight)
-	specmap 			: str   		  # FLAG_REFLECTMAP, reflection texture
+	envmapcoeff 		: float 		  # FLAG_ENVMAP, how strongly envmap is added
+	envmap  			: str   		  # FLAG_ENVMAP, reflection texture
 	animation   		: str = None	  # FLAG_ANIMATED, only stored in old version
 	
 @dataclass
@@ -272,15 +272,15 @@ def _read_material(file, old_version):
 	
 	color1  			= utils.read_u8(file, 4)  if (flags & Material.FLAG_COLORED1) 	else None
 	color2  			= utils.read_u8(file, 4)  if (flags & Material.FLAG_COLORED2) 	else None
-	reflectivity		= utils.read_float(file)  if (flags & Material.FLAG_REFLECTIVE) else None
+	specularity 		= utils.read_float(file)  if (flags & Material.FLAG_SPECULAR) 	else None
 	texture 			= utils.read_string(file) if (flags & Material.FLAG_TEXTURED) 	else None
 	emissive_strength   = utils.read_float(file)  if (flags & Material.FLAG_EMISSIVE) 	else None
-	specularity 		= utils.read_float(file)  if (flags & Material.FLAG_REFLECTMAP) else None
-	specmap 			= utils.read_string(file) if (flags & Material.FLAG_REFLECTMAP) else None
+	envmapcoeff 		= utils.read_float(file)  if (flags & Material.FLAG_ENVMAP) 		else None
+	envmap  			= utils.read_string(file) if (flags & Material.FLAG_ENVMAP) 		else None
 	# The new version finds the animation by material name instead
 	animation   		= utils.read_string(file) if (old_version and flags & Material.FLAG_ANIMATED) else None
 	
-	return Material(name, flags, color1, color2, reflectivity, texture, emissive_strength, specularity, specmap, animation)
+	return Material(name, flags, color1, color2, specularity, texture, emissive_strength, envmapcoeff, envmap, animation)
 
 def _write_material(file, material, old_version):
 	flags = material.flags
@@ -290,15 +290,15 @@ def _write_material(file, material, old_version):
 		utils.write_u8(file, material.color1)
 	if flags & Material.FLAG_COLORED2:
 		utils.write_u8(file, material.color2)
-	if flags & Material.FLAG_REFLECTIVE:
-		utils.write_float(file, material.reflectivity)
+	if flags & Material.FLAG_SPECULAR:
+		utils.write_float(file, material.specularity)
 	if flags & Material.FLAG_TEXTURED:
 		utils.write_string(file, material.texture)
 	if flags & Material.FLAG_EMISSIVE:
 		utils.write_float(file, material.emissive_strength)
-	if flags & Material.FLAG_REFLECTMAP:
-		utils.write_float(file, material.specularity)
-		utils.write_string(file, material.specmap)
+	if flags & Material.FLAG_ENVMAP:
+		utils.write_float(file, material.envmapcoeff)
+		utils.write_string(file, material.envmap)
 	if old_version and flags & Material.FLAG_ANIMATED:
 		utils.write_string(file, material.animation)
 
