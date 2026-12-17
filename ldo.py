@@ -25,7 +25,7 @@ class Material:
 	FLAG_REFLECTIVE 	= 0b0000_0100
 	FLAG_TEXTURED   	= 0b0000_1000
 	FLAG_5  			= 0b0001_0000
-	FLAG_TRANSPARENT	= 0b0010_0000
+	FLAG_TRANSPARENT	= 0b0010_0000 # Alpha blend and cut (at 0). The export also sets it for an alpha of color1 below 1
 	FLAG_EMISSIVE   	= 0b0100_0000
 	FLAG_REFLECTMAP 	= 0b1000_0000
 	FLAG_ANIMATED   	= 0x0100
@@ -34,11 +34,11 @@ class Material:
 	flags   			: int
 	color1  			: Tuple[int]	  # FLAG_COLORED1, RGBA 0-255
 	color2  			: Tuple[int]	  # FLAG_COLORED2, RGBA 0-255
-	reflectivity		: float 		  # FLAG_REFLECTIVE
+	reflectivity		: float 		  # FLAG_REFLECTIVE, Phong exponent of the sun's highlight (not a reflection strength)
 	texture 			: str   		  # FLAG_TEXTURED
 	emissive_strength   : float 		  # FLAG_EMISSIVE
-	specularity 		: float 		  # FLAG_REFLECTMAP
-	specmap 			: str   		  # FLAG_REFLECTMAP
+	specularity 		: float 		  # FLAG_REFLECTMAP, how strongly specmap is added (not a highlight)
+	specmap 			: str   		  # FLAG_REFLECTMAP, reflection texture
 	animation   		: str = None	  # FLAG_ANIMATED, only stored in old version
 	
 @dataclass
