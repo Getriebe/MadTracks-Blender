@@ -2,7 +2,7 @@
 import bpy, bmesh, mathutils
 import time, os
 
-from . import ldo, compat
+from . import ldo, compat, shader
 
 def load_texture(texture_path, name):
 	fullpath = os.path.join(texture_path, name)
@@ -54,70 +54,25 @@ class LDOImport:
 				mtl["ldo_flags"] = flags
 				if material.animation is not None:
 					mtl["ldo_animation"] = material.animation
-				mtl.use_nodes = True
-				mtl.use_backface_culling = True
-				bsdf = mtl.node_tree.nodes["Principled BSDF"]
+				shader_node = shader.setup_mt_material(mtl)
+				inputs = shader_node.inputs
 				
-				color = material.color1 if flags & ldo.Material.FLAG_COLORED1 else (255, 255, 255) # FLAG_COLORED2 is unused
-				color_node = mtl.node_tree.nodes.new("ShaderNodeRGB")
-				color_node.outputs["Color"].default_value = [color[0] / 255.0, color[1] / 255.0, color[2] / 255.0, 1.0]
-				
-				compat.bsdf_input(bsdf, "Roughness").default_value = 0.0
-				compat.bsdf_input(bsdf, "Specular").default_value = 0.0
-				alpha = material.color1[3] / 255.0 if flags & ldo.Material.FLAG_COLORED1 else 1.0
-					
-				if flags & ldo.Material.FLAG_TEXTURED: 
-					texture_node = mtl.node_tree.nodes.new("ShaderNodeTexImage")
-					texture_node.image = load_texture(texture_path, material.texture)
-					
-					mix_node = mtl.node_tree.nodes.new("ShaderNodeMixRGB")
-					mix_node.blend_type = 'MULTIPLY'
-					mtl.node_tree.links.new(bsdf.inputs["Base Color"], mix_node.outputs["Color"])
-					if flags & ldo.Material.FLAG_TRANSPARENT: # Alpha blend, multiplied with the alpha of the color
-						alpha_output = texture_node.outputs["Alpha"]
-						if alpha < 1.0:
-							multiply_node = mtl.node_tree.nodes.new("ShaderNodeMath")
-							multiply_node.operation = 'MULTIPLY'
-							mtl.node_tree.links.new(multiply_node.inputs[0], alpha_output)
-							multiply_node.inputs[1].default_value = alpha
-							alpha_output = multiply_node.outputs["Value"]
-						mtl.node_tree.links.new(bsdf.inputs["Alpha"], alpha_output)
-					else: # Alpha tested (decals)
-						clip_node = mtl.node_tree.nodes.new("ShaderNodeMath")
-						clip_node.name = clip_node.label = "Alpha Clip"
-						clip_node.operation = 'GREATER_THAN'
-						clip_node.inputs[1].default_value = 0.5
-						mtl.node_tree.links.new(clip_node.inputs[0], texture_node.outputs["Alpha"])
-						mtl.node_tree.links.new(bsdf.inputs["Alpha"], clip_node.outputs["Value"])
-					compat.set_transparent(mtl)
-					
-					if flags & ldo.Material.FLAG_COLORED1:
-						mtl.node_tree.links.new(mix_node.inputs["Color1"], texture_node.outputs["Color"])
-						mtl.node_tree.links.new(mix_node.inputs["Color2"], color_node.outputs["Color"])
-					else: # Texture without a color: linked directly, which the exporter writes without FLAG_COLORED1
-						mtl.node_tree.nodes.remove(mix_node)
-						mtl.node_tree.nodes.remove(color_node)
-						mtl.node_tree.links.new(bsdf.inputs["Base Color"], texture_node.outputs["Color"])
-				else:
-					if flags & ldo.Material.FLAG_COLORED1:
-						mtl.node_tree.links.new(bsdf.inputs["Base Color"], color_node.outputs["Color"])
-					else: # Neither color nor texture: Base Color stays at Blender's default, which the exporter writes without a color
-						mtl.node_tree.nodes.remove(color_node)
-					if flags & ldo.Material.FLAG_TRANSPARENT or alpha < 1.0:
-						bsdf.inputs["Alpha"].default_value = alpha
-						compat.set_transparent(mtl)
-				
+				# FLAG_COLORED2 is unused. Without a color, the alpha is 1
+				shader.set_on(inputs["Use Color"], bool(flags & ldo.Material.FLAG_COLORED1))
+				if flags & ldo.Material.FLAG_COLORED1:
+					inputs["Color"].default_value = [c / 255.0 for c in material.color1[:3]] + [1.0]
+					inputs["Alpha"].default_value = material.color1[3] / 255.0
+				# The export also writes FLAG_TRANSPARENT for an alpha below 1
+				shader.set_on(inputs["Alpha Blend+Cut"], bool(flags & ldo.Material.FLAG_TRANSPARENT))
+				if flags & ldo.Material.FLAG_TEXTURED:
+					shader.texture_node(shader_node).image = load_texture(texture_path, material.texture)
 				if flags & ldo.Material.FLAG_EMISSIVE:
-					# White, as the color defaults to black in Blender 3.x. The exporter reads back color x strength
-					compat.bsdf_input(bsdf, "Emission").default_value = (1.0, 1.0, 1.0, 1.0)
-					bsdf.inputs["Emission Strength"].default_value = material.emissive_strength
-
-				if flags & ldo.Material.FLAG_REFLECTMAP:
-					compat.bsdf_input(bsdf, "Specular").default_value = material.specularity
-					
-					specmap_node = mtl.node_tree.nodes.new("ShaderNodeTexImage")
-					specmap_node.image = load_texture(texture_path, material.specmap)
-					mtl.node_tree.links.new(bsdf.inputs["Roughness"], specmap_node.outputs["Color"])
+					inputs["Emission Strength"].default_value = material.emissive_strength
+				if flags & ldo.Material.FLAG_SPECULAR:
+					inputs["Highlight Exponent"].default_value = material.specularity
+				if flags & ldo.Material.FLAG_ENVMAP:
+					shader.reflection_map_node(shader_node).image = load_texture(texture_path, material.envmap)
+					inputs["Reflection Strength"].default_value = material.envmapcoeff
 				
 				materials.append(mtl)
 				

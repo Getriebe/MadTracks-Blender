@@ -2,7 +2,7 @@
 import bpy, bmesh
 import time, os, re
 
-from . import ldl, utils
+from . import ldl, utils, shader
 
 def load_texture(texture_path, name):
 	fullpath = texture_path + name
@@ -36,6 +36,20 @@ class LDLImport:
 		lightmap_material_nodes = lightmap_material.node_tree.nodes
 		lightmap_material_links = lightmap_material.node_tree.links
 		
+		# Nodes to read the lightmap
+		texture_node = lightmap_material_nodes.new("ShaderNodeTexImage")
+		texture_node.image = lightmap_image
+		uv_node = lightmap_material_nodes.new("ShaderNodeUVMap")
+		uv_node.uv_map = "lightmap"
+		lightmap_material_links.new(texture_node.inputs["Vector"], uv_node.outputs["UV"])
+		
+		# The MadTracks Shader has an input for it
+		group_node = shader.find_mt_shader_node(lightmap_material)
+		if group_node is not None:
+			lightmap_material_links.new(group_node.inputs["Lightmap"], texture_node.outputs["Color"])
+			return lightmap_material
+		
+		# A Principled BSDF, from an older version. Multiplied with its Base Color
 		bsdf = lightmap_material_nodes["Principled BSDF"]
 		
 		# Get original input node to base color
@@ -44,13 +58,6 @@ class LDLImport:
 		if base_color_input.is_linked:
 			original_output = base_color_input.links[0].from_socket
 			lightmap_material_links.remove(base_color_input.links[0])
-		
-		# Nodes to mix original input with lightmap
-		texture_node = lightmap_material_nodes.new("ShaderNodeTexImage")
-		texture_node.image = lightmap_image
-		uv_node = lightmap_material_nodes.new("ShaderNodeUVMap")
-		uv_node.uv_map = "lightmap"
-		lightmap_material_links.new(texture_node.inputs["Vector"], uv_node.outputs["UV"])
 		
 		mix_node = lightmap_material_nodes.new("ShaderNodeMixRGB")
 		mix_node.blend_type = "MULTIPLY"
@@ -137,7 +144,7 @@ class LDLImport:
 			print("LDL: Applying lightmap " + name + " to object " + instance_collection.name)
 			# Only the first atomic is lightmapped
 			indexed_meshes = { child.data["ldo_mesh_index"]: child for child in mesh_candidates if child.data.get("ldo_atomic_index") == 0 }
-			# Imported before the indices were stored: need to guess by number of vertices
+			# Imported before the indices were stored, so guess by the number of vertices
 			other_meshes = [child for child in mesh_candidates if "ldo_mesh_index" not in child.data]
 			
 			for iml, mesh_lightmap in enumerate(object_lightmap.mesh_lightmaps):

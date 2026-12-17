@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 if "bpy" in locals():  # To re-import in Blender, dependencies first submodules
 	import importlib
-	for _mod in (utils, ldo, ldl, import_ldo, export_ldo, import_level, export_level, import_ldl, gui):
+	for _mod in (utils, compat, ldo, ldl, shader, import_ldo, export_ldo, import_level, export_level, import_ldl, gui):
 		importlib.reload(_mod)
 else:
-	from . import utils, ldo, ldl, import_ldo, export_ldo, import_level, export_level, import_ldl, gui
+	from . import utils, compat, ldo, ldl, shader, import_ldo, export_ldo, import_level, export_level, import_ldl, gui
 
 import bpy
 from bpy.utils import register_class, unregister_class
@@ -24,7 +24,10 @@ classes = [
     gui.OperatorImportLDO,
     gui.OperatorExportLDO,
     gui.OperatorImportLevel,
-    gui.OperatorExportLevel
+    gui.OperatorExportLevel,
+    gui.OperatorNewMaterial,
+    gui.OperatorApplySettings,
+    gui.PanelMadTracksMaterial,
 ]
 
 def get_import_export_list():
@@ -33,12 +36,14 @@ def get_import_export_list():
 def register():
 	for cls in classes:
 		register_class(cls)
+	gui.register_properties()
 	
 	import_list, export_list = get_import_export_list()
 	import_list.append(gui.menu_func_import_ldo)
 	import_list.append(gui.menu_func_import_level)
 	export_list.append(gui.menu_func_export_ldo)
 	export_list.append(gui.menu_func_export_level)
+	bpy.types.MATERIAL_MT_context_menu.append(gui.menu_func_new_material)
 
 def unregister():
 	import_list, export_list = get_import_export_list()
@@ -46,7 +51,9 @@ def unregister():
 	import_list.remove(gui.menu_func_import_level)
 	export_list.remove(gui.menu_func_export_ldo)
 	export_list.remove(gui.menu_func_export_level)
+	bpy.types.MATERIAL_MT_context_menu.remove(gui.menu_func_new_material)
 
+	gui.unregister_properties()
 	for cls in reversed(classes):
 		unregister_class(cls)
 

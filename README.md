@@ -64,13 +64,27 @@ Requirements:
 
 - Meshes must be **triangulated** (Triangulate modifier or *Face &#8594; Triangulate Faces*).
 - Each mesh needs at least one material, at most **4 UV maps** and at most **1 color attribute**.
-- Materials are read from the **Principled BSDF**:
-  - *Base Color* &#8592; a plain color, an **Image Texture**, an **RGB** node, or a **MixRGB** node (Color1 = texture, Color2 = RGB).
-    If left at Blender's default (0.8 grey), the exported material has no color (no flag)
-  - *Alpha* &#8592; a value below 1 or the Image Texture's alpha, with a possible **Math** node (*Multiply*) by a constant, makes it transparent.
-    An *Alpha Clip* node (*Greater Than*) keeps it opaque
-  - *Roughness* &#8592; an Image Texture is exported as the reflection/specular map
-  - *Emission* &#8592; Emission Color × Emission Strength, exported as emissive if above 0.01
+- Materials use the **MadTracks Shader**, a node group whose inputs are the fields of a Mad Tracks material.
+  Imported materials have it, and **New MadTracks Material** in the material specials menu (the &#8964; below the material slots) creates one.
+  Edit them in the **MadTracks Material** panel of the material properties. It is the main way to edit them,
+  with a checkbox or image picker and a tooltip for each field. It also offers *Apply Material Settings* (backface culling and blend mode)
+  when the group was picked in the *Surface* menu by hand.
+  The *Surface* panel shows the same inputs, where *Use Color* and *Alpha Blend+Cut* are sliders that count as on above 0.5,
+  because Blender 3.4 renders checkbox inputs of a node group as off.
+- Materials with a **Principled BSDF** instead, made by hand or imported by older versions of the add-on, are still exported.
+  The last column says what of the Principled BSDF is read instead:
+
+  | Input | Exported as | Principled BSDF |
+  |---|---|---|
+  | *Use Color*, *Color* | `color1` and `FLAG_COLORED1`. Most game materials have a white color | *Base Color* &#8592; a plain color, an **RGB** node, or *Color2* of a **MixRGB** node. Left at Blender's default (0.8 grey), no color is written |
+  | *Texture* | The image of the **Image Texture** connected here is the `texture` (`FLAG_TEXTURED`). Without an image there is none | *Base Color* &#8592; an **Image Texture**, or *Color1* of a **MixRGB** node |
+  | *Alpha* | Alpha of `color1`. Below 1 also writes `FLAG_TRANSPARENT`, as if *Alpha Blend+Cut* were on | *Alpha* below 1, or the constant of a **Math** node (*Multiply*) with the Image Texture's alpha. Below 1 also writes `FLAG_TRANSPARENT` |
+  | *Alpha Blend+Cut* | `FLAG_TRANSPARENT`. On blends with *Alpha* × texture alpha and cuts out alpha 0. Off is opaque, like in the game, which ignores the texture alpha then. *Alpha* below 1 also sets the flag | *Alpha* &#8592; the Image Texture's alpha, directly or through that Math node. An *Alpha Clip* node (*Greater Than*) keeps it opaque |
+  | *Emission Strength* | `emissive_strength` (`FLAG_EMISSIVE`), if above 0. The texture glows with it, without the color, like in the game | Brightest channel of *Emission Color* × *Emission Strength*, if above 0.01 |
+  | *Highlight Exponent* | `specularity`, the sun's highlight (`FLAG_SPECULAR`), if above 0. The game files use 10. Computed like the game's Phong highlight | None. 10 whenever there is a reflection map |
+  | *Reflection Map* | The image of the **Environment Texture** connected here is the reflection map (`envmap`, `FLAG_ENVMAP`). Without an image there is none | *Roughness* &#8592; an **Image Texture** |
+  | *Reflection Strength* | `envmapcoeff`, how strongly the reflection map is added | *Specular* (*Specular IOR Level* in Blender 4) |
+  | *Lightmap* | Not exported. Importing a level with lightmaps connects them here | Not exported. Importing a level multiplies them into *Base Color* |
 - Texture names are written without their extension (`wood.png` &#8594; `wood`).
 - Enable **Old version** to write the format used before the Steam release.
 
@@ -159,10 +173,11 @@ Differences the comparison ignores on purpose are listed in [tests/Tests.md](tes
 | File | Purpose |
 |---|---|
 | `__init__.py` | Add-on metadata, registration, reloading |
-| `gui.py` | Import/export operators and menu entries |
+| `gui.py` | Import/export operators, *New MadTracks Material*, the *MadTracks Material* panel, and menu entries |
 | `ldo.py`, `ldl.py` | Data classes that describe the file formats, and reading/writing them (no Blender scene access) |
 | `import_ldo.py`, `export_ldo.py` | Conversion between the `.ldo` data classes and the Blender scene |
 | `import_level.py`, `export_level.py` | Level `.ini` reader/writer |
+| `shader.py` | The MadTracks Shader node group, and the nodes around it in a material |
 | `import_ldl.py` | Applies lightmaps to an imported level (UV map and material setup) |
 | `utils.py` | Binary read/write helpers |
 | `compat.py` | Workarounds for API differences between Blender versions |

@@ -44,7 +44,7 @@ def read(file): # file must be seekable
         except (struct.error, IndexError, ValueError):
             pass # Might be an old version file with 16 or 32 objects
 
-    # Old version: no precision, starts with the number of objects
+    # The old version has no precision and starts with the number of objects
     file.seek(start)
     return _read_lightmap(file, None)
 

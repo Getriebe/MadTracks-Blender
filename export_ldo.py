@@ -3,7 +3,7 @@ import bpy, bmesh, mathutils
 import time, os
 import numpy as np
 
-from . import ldo, utils, compat
+from . import ldo, utils, compat, shader
 
 def clamp(val, minv, maxv):
 	return min(max(val, minv), maxv)
@@ -38,12 +38,118 @@ def bsdf_alpha(bsdf):
 	return 1.0, False
 
 def image_base_name(image):
-	"""Texture name as stored in the game: file name without extension"""
+	"""Texture name as stored in the game, which is the file name without extension"""
 	if image.filepath:
 		name = bpy.path.basename(image.filepath) # Real file name, never has a Blender suffix
 	else:
 		name = utils.remove_dot_suffix(image.name) # e.g. 'wood.dds.001'
 	return os.path.splitext(name)[0]
+
+def principled_material_fields(mtl):
+	"""Fields of a material whose Surface is a Principled BSDF. Materials imported by older versions, or made by hand.
+	Returns (flags, color1, texture, specularity, emissive_strength, envmapcoeff, envmap)"""
+	material_flags = 0
+
+	material_color1 = None
+	material_texture = None
+	bsdf = mtl.node_tree.nodes["Principled BSDF"]
+	color_input = bsdf.inputs["Base Color"]
+	if len(color_input.links) <= 0:
+		# Base Color untouched and no color flag is set, like imported materials without one
+		if any(abs(value - default) > 1e-4 for value, default in zip(color_input.default_value, DEFAULT_BASE_COLOR)):
+			material_flags |= ldo.Material.FLAG_COLORED1
+			material_color1 = color_to_bytes(color_input.default_value)
+	else:
+		color_input = color_input.links[0].from_node
+		if color_input.bl_idname == "ShaderNodeMixRGB": # Color and texture
+			material_flags |= ldo.Material.FLAG_COLORED1
+			material_flags |= ldo.Material.FLAG_TEXTURED
+			pure_color_input = color_input.inputs["Color2"].links[0].from_node
+			texture_input    = color_input.inputs["Color1"].links[0].from_node
+			col1 = pure_color_input.outputs["Color"].default_value
+			material_color1  = color_to_bytes(col1)
+			material_texture = image_base_name(texture_input.image)
+		elif color_input.bl_idname == "ShaderNodeRGB": # Just color
+			material_flags |= ldo.Material.FLAG_COLORED1
+			col1 = color_input.outputs["Color"].default_value
+			material_color1 = color_to_bytes(col1)
+		elif color_input.bl_idname == "ShaderNodeTexImage": # Texture without a color
+			material_flags  |= ldo.Material.FLAG_TEXTURED
+			material_texture = image_base_name(color_input.image)
+	# FLAG_TRANSPARENT is set if the texture's alpha is used, or if the alpha is below 1.
+	# The alpha below 1 is written as the alpha of color1. Without a color, color1 becomes white
+	alpha, uses_texture_alpha = bsdf_alpha(bsdf)
+	alpha_byte = round(clamp(alpha, 0.0, 1.0) * 255)
+	if uses_texture_alpha or alpha_byte < 255:
+		material_flags |= ldo.Material.FLAG_TRANSPARENT
+	if alpha_byte < 255:
+		material_flags |= ldo.Material.FLAG_COLORED1
+		material_color1 = (material_color1 or (255, 255, 255, 255))[:3] + (alpha_byte,)
+
+	# color x strength is the emission the shader produces. Defaults are black x 1 (Blender 3.x) and white x 0 (4.x)
+	# The format stores one brightness, so a colored emission is exported as its brightest channel
+	material_emissive_strength = None
+	emission_color = compat.bsdf_input(bsdf, "Emission").default_value
+	emission = max(emission_color[:3]) * bsdf.inputs["Emission Strength"].default_value
+	if emission > 0.01:
+		material_flags |= ldo.Material.FLAG_EMISSIVE
+		material_emissive_strength = emission
+
+	material_envmap = None
+	material_envmapcoeff = None
+	spec_input = bsdf.inputs["Roughness"]
+	if spec_input.links is not None and len(spec_input.links) > 0:
+		spec_input = spec_input.links[0]
+		if spec_input is not None:
+			spec_input = spec_input.from_node
+			if spec_input.bl_idname == "ShaderNodeTexImage":
+				material_flags |= ldo.Material.FLAG_ENVMAP
+				material_envmap = image_base_name(spec_input.image)
+				material_envmapcoeff = compat.bsdf_input(bsdf, "Specular").default_value
+
+	material_specularity = None
+	if material_flags & ldo.Material.FLAG_ENVMAP:
+		material_flags |= ldo.Material.FLAG_SPECULAR
+		material_specularity = 10.0
+	return (material_flags, material_color1, material_texture, material_specularity,
+			material_emissive_strength, material_envmapcoeff, material_envmap)
+
+def get_mt_shader_material_fields(node):
+	"""Fields of a material whose Surface is the MadTracks Shader. Values are read from its inputs, links are ignored,
+	except for the Image Texture on Texture and the Environment Texture on Reflection Map.
+	Returns (flags, color1, texture, specularity, emissive_strength, envmapcoeff, envmap)"""
+	def linked_node(socket):
+		return socket.links[0].from_node if socket.is_linked else None
+	inputs = node.inputs
+	flags = 0
+	color1 = texture = specularity = emissive_strength = envmapcoeff = envmap = None
+	if shader.is_on(inputs["Use Color"]):
+		flags |= ldo.Material.FLAG_COLORED1
+		color1 = color_to_bytes(inputs["Color"].default_value)
+	texture_node = linked_node(inputs["Texture"])
+	if texture_node is not None and texture_node.bl_idname == "ShaderNodeTexImage" and texture_node.image is not None:
+		flags |= ldo.Material.FLAG_TEXTURED
+		texture = image_base_name(texture_node.image)
+	# FLAG_TRANSPARENT is set by Alpha Blend+Cut, or by an alpha below 1. Like a Principled BSDF, the alpha below 1
+	# is written as the alpha of color1. Without a color, color1 becomes white
+	alpha_byte = round(clamp(inputs["Alpha"].default_value, 0.0, 1.0) * 255)
+	if shader.is_on(inputs["Alpha Blend+Cut"]) or alpha_byte < 255:
+		flags |= ldo.Material.FLAG_TRANSPARENT
+	if alpha_byte < 255:
+		flags |= ldo.Material.FLAG_COLORED1
+		color1 = (color1 or (255, 255, 255, 255))[:3] + (alpha_byte,)
+	if inputs["Emission Strength"].default_value > 0.0:
+		flags |= ldo.Material.FLAG_EMISSIVE
+		emissive_strength = inputs["Emission Strength"].default_value
+	if inputs["Highlight Exponent"].default_value > 0.0:
+		flags |= ldo.Material.FLAG_SPECULAR
+		specularity = inputs["Highlight Exponent"].default_value
+	environment_node = linked_node(inputs["Reflection Map"])
+	if environment_node is not None and environment_node.bl_idname == "ShaderNodeTexEnvironment" and environment_node.image is not None:
+		flags |= ldo.Material.FLAG_ENVMAP
+		envmap = image_base_name(environment_node.image)
+		envmapcoeff = inputs["Reflection Strength"].default_value
+	return flags, color1, texture, specularity, emissive_strength, envmapcoeff, envmap
 
 def is_particle(object):
 	"""Empty that stands for a particle mesh of the original version, see import_ldo.py"""
@@ -105,7 +211,7 @@ def split_uv_seams(me):
 
 def calculate_bounds(points):
 	"""Bounding sphere (center x, y, z, radius) around points, a numpy array of shape (vertex count, 3) in game axes.
-	Like the original files: the center of the bounding box, and the distance to the farthest point plus 0.1%"""
+	Like the original files, the center is the middle of the bounding box and the radius is the distance to the farthest point plus 0.1%"""
 	if not len(points):
 		return mathutils.Vector((0.0, 0.0, 0.0, 0.0))
 	center = (points.min(0) + points.max(0)) / 2
@@ -113,7 +219,7 @@ def calculate_bounds(points):
 	return mathutils.Vector((*center, radius))
 
 def atomic_bounds(hierarchy_root, mesh_points):
-	"""Bounding sphere around all meshes of an atomic, with the node transforms applied. mesh_points: {mesh_ID: points}"""
+	"""Bounding sphere around all meshes of an atomic, with the node transforms applied. mesh_points maps each mesh_ID to its points"""
 	world_points = []
 	def walk(node, parent_matrix):
 		matrix = parent_matrix @ node.translation if node.translation is not None else parent_matrix
@@ -166,81 +272,22 @@ class LDOExport:
 					# Material not saved already, add it
 
 					material_name = mtl.name # Suffix is removed below, if the name stays unique
-					material_flags = 0
-					
-					material_color1 = None
-					material_texture = None
-					bsdf = mtl.node_tree.nodes["Principled BSDF"]
-					color_input = bsdf.inputs["Base Color"]
-					if len(color_input.links) <= 0:
-						# Base Color untouched and no color flag is set, like imported materials without one
-						if any(abs(value - default) > 1e-4 for value, default in zip(color_input.default_value, DEFAULT_BASE_COLOR)):
-							material_flags |= ldo.Material.FLAG_COLORED1
-							material_color1 = color_to_bytes(color_input.default_value)
-					else:
-						color_input = color_input.links[0].from_node
-						if color_input.bl_idname == "ShaderNodeMixRGB": # Color and texture
-							material_flags |= ldo.Material.FLAG_COLORED1
-							material_flags |= ldo.Material.FLAG_TEXTURED
-							pure_color_input = color_input.inputs["Color2"].links[0].from_node
-							texture_input    = color_input.inputs["Color1"].links[0].from_node
-							col1 = pure_color_input.outputs["Color"].default_value
-							material_color1  = color_to_bytes(col1)
-							material_texture = image_base_name(texture_input.image)
-						elif color_input.bl_idname == "ShaderNodeRGB": # Just color
-							material_flags |= ldo.Material.FLAG_COLORED1
-							col1 = color_input.outputs["Color"].default_value
-							material_color1 = color_to_bytes(col1)
-						elif color_input.bl_idname == "ShaderNodeTexImage": # Texture without a color
-							material_flags  |= ldo.Material.FLAG_TEXTURED
-							material_texture = image_base_name(color_input.image)
-					# FLAG_TRANSPARENT is set if the texture's alpha is used, or if the alpha is below 1.
-					# The alpha below 1 is written as the alpha of color1. Without a color, color1 becomes white
-					alpha, uses_texture_alpha = bsdf_alpha(bsdf)
-					alpha_byte = round(clamp(alpha, 0.0, 1.0) * 255)
-					if uses_texture_alpha or alpha_byte < 255:
-						material_flags |= ldo.Material.FLAG_TRANSPARENT
-					if alpha_byte < 255:
-						material_flags |= ldo.Material.FLAG_COLORED1
-						material_color1 = (material_color1 or (255, 255, 255)) + (alpha_byte,)
-					
-					# color x strength is the emission the shader produces. Defaults are black x 1 (Blender 3.x) and white x 0 (4.x)
-					# The format stores one brightness, so a colored emission is exported as its brightest channel
-					material_emissive_strength = None
-					emission_color = compat.bsdf_input(bsdf, "Emission").default_value
-					emission = max(emission_color[:3]) * bsdf.inputs["Emission Strength"].default_value
-					if emission > 0.01:
-						material_flags |= ldo.Material.FLAG_EMISSIVE
-						material_emissive_strength = emission
-					
-					material_specmap = None
-					material_specularity = None
-					spec_input = bsdf.inputs["Roughness"]
-					if spec_input.links is not None and len(spec_input.links) > 0:
-						spec_input = spec_input.links[0]
-						if spec_input is not None:
-							spec_input = spec_input.from_node
-							if spec_input.bl_idname == "ShaderNodeTexImage":
-								material_flags |= ldo.Material.FLAG_REFLECTMAP
-								material_specmap = image_base_name(spec_input.image)
-								material_specularity = compat.bsdf_input(bsdf, "Specular").default_value
-					
-					material_reflectivity = None
-					if material_flags & ldo.Material.FLAG_REFLECTMAP:
-						material_flags |= ldo.Material.FLAG_REFLECTIVE
-						material_reflectivity = 10.0
+					group_node = shader.find_mt_shader_node(mtl)
+					fields = get_mt_shader_material_fields(group_node) if group_node is not None else principled_material_fields(mtl)
+					(material_flags, material_color1, material_texture, material_specularity,
+					 material_emissive_strength, material_envmapcoeff, material_envmap) = fields
 					
 					stored_flags = mtl.get("ldo_flags")
 					if stored_flags is not None:
 						material_flags |= stored_flags & UNSHOWN_MATERIAL_FLAGS
-					# The old version stores the name of the animation: the object name, if the material comes from Steam
+					# The old version stores the name of the animation. For a material from Steam, that is the object name
 					material_animation = mtl.get("ldo_animation", object_name) if material_flags & ldo.Material.FLAG_ANIMATED else None
 
 					material = ldo.Material(material_name, material_flags,
 											material_color1, None, #FLAG_COLORED2 is unused, so color2 is never set
-											material_reflectivity, material_texture,
-											material_emissive_strength, material_specularity,
-											material_specmap, material_animation)
+											material_specularity, material_texture,
+											material_emissive_strength, material_envmapcoeff,
+											material_envmap, material_animation)
 					
 					material_dict[mtl.name] = len(atomic_materials)
 					atomic_materials.append(material)
@@ -262,12 +309,12 @@ class LDOExport:
 				if meOriginal is None: # Skip dummies
 					continue
 				
-				# Work on a copy, split along UV seams: a vertex of the ldo has exactly one UV per map
+				# Work on a copy, split along UV seams. A vertex of the ldo has exactly one UV per map
 				me = bpy.data.meshes.new_from_object(object)
 				me.name = object.data.name + "_uv_split"
 				object.data = me
 				split_uv_seams(me)
-				bpy.context.view_layer.update() # The object uses a new mesh now: without this, the normal transfer below gives wrong normals
+				bpy.context.view_layer.update() # The object uses a new mesh now. Without this update, the normal transfer below gives wrong normals
 
 				bpy.context.view_layer.objects.active = object # For applying the modifier below
 				
@@ -320,7 +367,7 @@ class LDOExport:
 					grp = ldo.VertexGroup([])
 					grp.set_value("Vertex", mesh_vertex_format, vertex.co)
 					
-					# A corner of a face with area: zero-area faces have no valid normal
+					# Take a corner of a face with area, because zero-area faces have no valid normal
 					link_loop = next((loop for loop in vertex.link_loops if loop.face.calc_area() > 1e-12), vertex.link_loops[0])
 					original_normal = me.loops[link_loop.index].normal
 					grp.set_value("Normal", mesh_vertex_format, ldo.inverse_axis_conversion_matrix @ original_normal)
@@ -360,11 +407,11 @@ class LDOExport:
 				# Like the game files, except GER_Eau_High (Steam) and Uk_Golf_Fountain
 				animated_transparent = ldo.Material.FLAG_ANIMATED | ldo.Material.FLAG_TRANSPARENT
 				mesh_flags = len(mesh_vertex_format)
-				if not any(atomic_materials[idm].flags & ldo.Material.FLAG_REFLECTMAP
+				if not any(atomic_materials[idm].flags & ldo.Material.FLAG_ENVMAP
 						   or atomic_materials[idm].flags & animated_transparent == animated_transparent
 						   for idm in index_group_dict):
 					mesh_flags |= ldo.Mesh.FLAG_LIGHTMAPPED
-				if "ldo_flags" in meOriginal: # Imported: keep the original flags, the rule above has exceptions
+				if "ldo_flags" in meOriginal: # Imported meshes keep their original flags, because the rule above has exceptions
 					mesh_flags = len(mesh_vertex_format) | (meOriginal["ldo_flags"] & ~0xFF)
 				
 				object.matrix_world = object_matrix_backup
