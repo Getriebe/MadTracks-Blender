@@ -140,6 +140,9 @@ textures with `D3DXCreateCubeTextureFromFileInMemoryEx` and only falls back to a
 
 What the game shows for a flat texture isn't known. The cube load fails and a flat texture ends up on a cube sampler.
 
+> The add-on doesn't do the cube lookup. In Blender, every `envmap` is shown as a mirror ball, so reflections from a cube DDS
+> look different than in the game. The export isn't affected, as only the name of the texture is written.
+
 ### Transparency and self illumination
 
 `FLAG_TRANSPARENT` turns on alpha blending (`SRCALPHA`, `INVSRCALPHA`) and alpha testing for the material, in `MadTracks.exe` (Steam, around `0x573321`).

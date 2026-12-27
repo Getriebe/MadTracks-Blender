@@ -1,0 +1,352 @@
+{
+ "ANT_Bobsleigh": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 382
+  }
+ },
+ "ANT_Bowling": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 121
+  }
+ },
+ "ANT_Hockey": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 22
+  }
+ },
+ "ANT_Race": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 400
+  }
+ },
+ "ANT_WaterEscape": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 432
+  }
+ },
+ "ANT_WeakestLink": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 392
+  }
+ },
+ "CubeTest": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 0
+  }
+ },
+ "FRA_Musee_Bowling": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 330
+  }
+ },
+ "FRA_Musee_Cops": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 327
+  }
+ },
+ "FRA_Musee_Duel": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 377
+  }
+ },
+ "FRA_Musee_FreeRide": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 604
+  }
+ },
+ "FRA_Musee_Weakest": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 506
+  }
+ },
+ "FrArenaRace": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 145
+  }
+ },
+ "FrBistroBabyFoot": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 132
+  }
+ },
+ "FrBistroDayRace": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 200
+  }
+ },
+ "FrBistroDeathMatch": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 72
+  }
+ },
+ "FrBistroNightRace": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 137
+  }
+ },
+ "FrBistroPool": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 112
+  }
+ },
+ "GER_Remp_Croquet2": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 390
+  }
+ },
+ "GER_Remp_Escape": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 404
+  }
+ },
+ "GER_Remp_Race": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 579
+  }
+ },
+ "GER_Remp_Weakest": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 448
+  }
+ },
+ "GER_Remp_clock": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 514
+  }
+ },
+ "GerBalBowling": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 87
+  }
+ },
+ "GerBalCleanTable": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 57
+  }
+ },
+ "GerBalCroquet2": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 220
+  }
+ },
+ "GerBalRace": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 286
+  }
+ },
+ "GerBalWeakest": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 147
+  }
+ },
+ "USToitsBobsleigh": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 350
+  }
+ },
+ "USToitsDeathMatch": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 328
+  }
+ },
+ "USToitsDownHill": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 566
+  }
+ },
+ "USToitsSlipery": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 371
+  }
+ },
+ "USToitsSpirit": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 446
+  }
+ },
+ "USToyClock": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 574
+  }
+ },
+ "USToyGetCandies": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 617
+  }
+ },
+ "USToyRace": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 598
+  }
+ },
+ "USToyShoot": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 461
+  }
+ },
+ "USToySlipery": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 453
+  }
+ },
+ "USToyWeakest": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 449
+  }
+ },
+ "UkMiniGolfGolf": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 113
+  }
+ },
+ "UkMiniGolfJump": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 137
+  }
+ },
+ "UkMiniGolfKeepAway": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 133
+  }
+ },
+ "UkMiniGolfRace": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 151
+  }
+ },
+ "UkStairsBobsleigh": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 100
+  }
+ },
+ "UkStairsDownhill": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 445
+  }
+ },
+ "UkStairsGetCandies": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 154
+  }
+ },
+ "UkStairsSaut": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 159
+  }
+ },
+ "UkStairsSpecial": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 290
+  }
+ },
+ "_Labobase": {
+  "status": "ok",
+  "value": {
+   "objects": 0.6537753222836096,
+   "lightmapped": 0
+  }
+ },
+ "_test": {
+  "status": "ok",
+  "value": {
+   "objects": 1.0,
+   "lightmapped": 0
+  }
+ }
+}

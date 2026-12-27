@@ -82,7 +82,7 @@ Requirements:
   | *Alpha Blend+Cut* | `FLAG_TRANSPARENT`. On blends with *Alpha* × texture alpha and cuts out alpha 0. Off is opaque, like in the game, which ignores the texture alpha then. *Alpha* below 1 also sets the flag | *Alpha* &#8592; the Image Texture's alpha, directly or through that Math node. An *Alpha Clip* node (*Greater Than*) keeps it opaque |
   | *Emission Strength* | `emissive_strength` (`FLAG_EMISSIVE`), if above 0. The texture glows with it, without the color, like in the game | Brightest channel of *Emission Color* × *Emission Strength*, if above 0.01 |
   | *Highlight Exponent* | `specularity`, the sun's highlight (`FLAG_SPECULAR`), if above 0. The game files use 10. Computed like the game's Phong highlight | None. 10 whenever there is a reflection map |
-  | *Reflection Map* | The image of the **Environment Texture** connected here is the reflection map (`envmap`, `FLAG_ENVMAP`). Without an image there is none | *Roughness* &#8592; an **Image Texture** |
+  | *Reflection Map* | The image of the **Environment Texture** connected here is the reflection map (`envmap`, `FLAG_ENVMAP`). Without an image there is none. Blender shows it as a mirror ball, the game looks it up as a cube map, so [reflections look different](docs/ldo.md#reflection-and-highlight) | *Roughness* &#8592; an **Image Texture** |
   | *Reflection Strength* | `envmapcoeff`, how strongly the reflection map is added | *Specular* (*Specular IOR Level* in Blender 4) |
   | *Lightmap* | Not exported. Importing a level with lightmaps connects them here | Not exported. Importing a level multiplies them into *Base Color* |
 - Texture names are written without their extension (`wood.png` &#8594; `wood`).
@@ -104,9 +104,9 @@ The importer finds the related files relative to the `.ini` file:
 
 The imported `<level>` collection contains:
 
-- `<level>_instances`: one collection-instance empty per placed object (and the world mesh)
+- `<level>_instances`: one collection-instance empty per placed object
 - `<level>_library`: the imported source objects (hidden), which the instances point to
-- the `Skybox` and `<level>_Path` (the AI path) objects
+- the world mesh (`<world mesh>_instance`), the `Skybox` and `<level>_Path` (the AI path). They come from other files of the level and are not exported
 
 Enable **Import lightmap** to load the `.ldl` file and multiply it onto the materials, using a second UV map named `lightmap`.
 
@@ -114,6 +114,8 @@ Enable **Import lightmap** to load the `.ldl` file and multiply it onto the mate
 
 Select the level collection (the one that contains `<level>_instances`) and use **File &#8594; Export &#8594; Mad Tracks level (.ini)**.
 Every collection-instance empty in `<level>_instances` is written out with its position and orientation.
+Imported track pieces that the game attaches to the end of the previous piece (its `DUMMY_OUT`) have no position in the `.ini`.
+They are written without one again, unless you moved them or changed the piece before them.
 
 ## Troubleshooting
 
@@ -166,6 +168,7 @@ python tests/run_tests.py
 Blender is found in its standard install locations and on `PATH`. pytest is installed on first use into `tests/.pydeps/`.
 Only unmodified game files are tested; they are recognised by the hashes in `tests/data/vanilla_hashes.json`.
 Reports with scores and differences per file are written to `tests/reports/` as Markdown. Files that match 100% are left out.
+Fast runs and runs filtered with `-k` write to `..._partial.md`, so the reports of the last full run stay.
 Differences the comparison ignores on purpose are listed in [tests/Tests.md](tests/Tests.md).
 
 ### Code layout

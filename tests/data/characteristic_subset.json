@@ -1,0 +1,116 @@
+{
+ "original": {
+  "gfx/models/Collision/Coll_Bois_Amorce_Cache.ldo": [
+   "Mesh.vertex_format [0, 1]"
+  ],
+  "gfx/models/Collision/Coll_FrBis_Passe_Estrade.ldo": [
+   "Mesh.vertex_format [0, 1, 7]"
+  ],
+  "gfx/models/Geometry/ANT_Out_Sea_High.ldo": [
+   "Material.flags 0x0800"
+  ],
+  "gfx/models/Geometry/Bonus_champforce_living.ldo": [
+   "Material.flags 0x1000"
+  ],
+  "gfx/models/Geometry/Bonus_Shockwave_Living.ldo": [
+   "Atomic.is_animated = 1",
+   "Material.FLAG_ANIMATED",
+   "Material.FLAG_COLORED1",
+   "Material.FLAG_EMISSIVE",
+   "Material.FLAG_ENVMAP",
+   "Material.FLAG_TEXTURED",
+   "Material.FLAG_TRANSPARENT",
+   "Mesh Node parented to a Mesh Node",
+   "Mesh without FLAG_LIGHTMAPPED",
+   "Mesh.FLAG_LIGHTMAPPED",
+   "Mesh.vertex_format [0, 1, 7, 12]",
+   "Mesh.vertex_format [0, 1, 7, 8]",
+   "Node.flags MASK_TRANSLATETYPE 0x00",
+   "Node.flags MASK_TRANSLATETYPE 0x40",
+   "Node.flags MASK_TRANSLATETYPE 0x80",
+   "Node.node_name 'No Name'",
+   "dummy Node (no Mesh with its child_ID)",
+   "duplicate Node.node_name",
+   "nested Node (depth >= 2)",
+   "several IndexGroups in a Mesh"
+  ],
+  "gfx/models/Geometry/fire05.ldo": [
+   "Material not used by any IndexGroup",
+   "Material.flags 0x0400",
+   "Mesh.FLAG_PARTICLE"
+  ],
+  "gfx/models/Geometry/Flag_Unlock_Halo.ldo": [
+   "Material.FLAG_5"
+  ],
+  "gfx/models/Geometry/Frbis_Affiches.ldo": [
+   "scaled or sheared Node.translation"
+  ],
+  "gfx/models/Geometry/GBal_VerrePied.ldo": [
+   "Material.color1 alpha != 255",
+   "Mesh.vertex_format [0, 1, 11, 8]"
+  ],
+  "gfx/models/Geometry/Peps_gris.ldo": [
+   "Material.FLAG_SPECULAR",
+   "several Atomics"
+  ],
+  "gfx/models/Geometry/US_Bui_A_Decoupe_G.ldo": [
+   "'.' in Node.node_name"
+  ]
+ },
+ "steam": {
+  "Gfx/models/Collision/Coll_Bois_Amorce_Cache.ldo": [
+   "Mesh.vertex_format [0, 1]"
+  ],
+  "Gfx/models/Collision/Coll_FrBis_Passe_Estrade.ldo": [
+   "Mesh.vertex_format [0, 1, 7]"
+  ],
+  "Gfx/models/Geometry/ANT_Out_Sea_High.ldo": [
+   "Material.flags 0x0800"
+  ],
+  "Gfx/models/Geometry/Bonus_champforce_living.ldo": [
+   "Material.flags 0x1000"
+  ],
+  "Gfx/models/Geometry/Bonus_Shockwave_Living.ldo": [
+   "Atomic.is_animated = 1",
+   "Material.FLAG_ANIMATED",
+   "Material.FLAG_COLORED1",
+   "Material.FLAG_EMISSIVE",
+   "Material.FLAG_ENVMAP",
+   "Material.FLAG_TEXTURED",
+   "Material.FLAG_TRANSPARENT",
+   "Mesh Node parented to a Mesh Node",
+   "Mesh without FLAG_LIGHTMAPPED",
+   "Mesh.FLAG_LIGHTMAPPED",
+   "Mesh.vertex_format [0, 1, 7, 12]",
+   "Mesh.vertex_format [0, 1, 7, 8]",
+   "Node.flags MASK_TRANSLATETYPE 0x00",
+   "Node.flags MASK_TRANSLATETYPE 0x40",
+   "Node.flags MASK_TRANSLATETYPE 0x80",
+   "Node.node_name 'No Name'",
+   "dummy Node (no Mesh with its child_ID)",
+   "duplicate Node.node_name",
+   "nested Node (depth >= 2)",
+   "several IndexGroups in a Mesh"
+  ],
+  "Gfx/models/Geometry/Flag_Unlock_Halo.ldo": [
+   "Material.FLAG_5"
+  ],
+  "Gfx/models/Geometry/Frbis_Affiches.ldo": [
+   "scaled or sheared Node.translation"
+  ],
+  "Gfx/models/Geometry/GBal_VerrePied.ldo": [
+   "Material.color1 alpha != 255",
+   "Mesh.vertex_format [0, 1, 11, 8]"
+  ],
+  "Gfx/models/Geometry/New_Thunderfox_Rose.ldo": [
+   "Material.FLAG_SPECULAR",
+   "several Atomics"
+  ],
+  "Gfx/models/Geometry/smoke01.ldo": [
+   "Atomic.end_of_file stub (no geometry)"
+  ],
+  "Gfx/models/Geometry/US_Bui_A_Decoupe_G.ldo": [
+   "'.' in Node.node_name"
+  ]
+ }
+}
