@@ -4,6 +4,13 @@ import time, os, math, itertools
 
 from . import ldo, import_ldo, utils, compat
 
+def read_lines(path):
+	"""Lines of a level text file. A few unfinished levels are UTF-16, _test also with broken line ends"""
+	with open(path, "rb") as file:
+		data = file.read()
+	text = data.decode("utf-16" if data.startswith(b"\xff\xfe") else "utf-8", errors="ignore")
+	return text.replace("\u0a0d\u0d00", "").splitlines(keepends=True)
+
 class INIParser:
 	def __enum_sections__(self):
 		current_section = "DEFAULT"
@@ -38,12 +45,11 @@ class INIParser:
 		push_dict()
 	
 	def __init__(self, path):
-		with open(path, 'r', errors='ignore') as f:
-			self.file = f
-			self.data = {
-				#"DEFAULT" : [{"name1" : "test1"}, {"name2" : "test2"}]
-			}
-			self.__enum_sections__()
+		self.file = read_lines(path)
+		self.data = {
+			#"DEFAULT" : [{"name1" : "test1"}, {"name2" : "test2"}]
+		}
+		self.__enum_sections__()
 		
 	def has_section(self, section):
 		if section in self.data:
@@ -113,8 +119,8 @@ def import_level(path, texture_path, version=2):
 		world = INIParser(levels_path + "/../universes/" + world_name + ".ini")
 		world_mesh_name = world.get("base", "Mesh")
 		if world_mesh_name is not None:
-			filepath = levels_path + "/../../Gfx/models/Geometry/" + world_mesh_name.split("/")[1]
-			world_collection = import_ldo.import_ldo_file(filepath.replace("\"", ""), texture_path)
+			filepath = (levels_path + "/../../Gfx/models/Geometry/" + world_mesh_name.split("/")[1]).replace("\"", "")
+			world_collection = import_ldo.import_ldo_file(filepath, texture_path) if os.path.isfile(filepath) else None
 			if world_collection is not None:
 				library_collection.children.link(world_collection)
 				scene.collection.children.unlink(world_collection)
@@ -122,7 +128,7 @@ def import_level(path, texture_path, version=2):
 				instance.instance_collection = world_collection
 				instance.instance_type = "COLLECTION"
 				instance.show_axis = True
-				instance_collection.objects.link(instance)
+				level_collection.objects.link(instance) # Not in _instances, otherwise it would be exported as a placed object
 	
 		if world.has_section("Skybox"):
 			skybox_position = vector3_from_ini2(world, "Skybox", "Position")
@@ -173,8 +179,7 @@ def import_level(path, texture_path, version=2):
 					uv_layer[loop].uv = correct_uvs[i]
 	
 	# Objects file
-	with open(path, "r") as level_file:
-		level_lines = level_file.readlines()
+	level_lines = read_lines(path)
 	current_section = {}
 
 	previous_out = None
@@ -192,10 +197,11 @@ def import_level(path, texture_path, version=2):
 				invert   = False
 				unknown  = False
 				if split_ext[1] != ".ldo":
-					object_ini = INIParser(levels_path + "/../Descriptors/" + filename)
+					descriptor_path = levels_path + "/../Descriptors/" + filename
+					object_ini = INIParser(descriptor_path) if os.path.isfile(descriptor_path) else None
 					
 					new_filename = None
-					if not object_ini.has_key("object", "Filename"):
+					if object_ini is None or not object_ini.has_key("object", "Filename"):
 						unknown = True
 						new_filename = editor_name
 					else:
@@ -208,9 +214,12 @@ def import_level(path, texture_path, version=2):
 					filename = new_filename
 					editor_name = editor_name + ".ini"
 					from_ini   = True
-					if object_ini.has_key("object", "Invert"):
+					if object_ini is not None and object_ini.has_key("object", "Invert"):
 						invert_str = object_ini.get("object", "Invert")
 						invert     = True if invert_str == "1" else False
+				
+				if not unknown and not os.path.isfile(levels_path + "/../../Gfx/models/Geometry/" + filename.split("/")[1]):
+					unknown = True # Missing model, empty instance
 				
 				def get_dummy_out(to_search):
 					dummy_out = None
@@ -245,6 +254,7 @@ def import_level(path, texture_path, version=2):
 						dummy_out = get_dummy_out(object)
 						if dummy_out is not None and previous_out is not None:
 							object.matrix_world = previous_out
+							object[utils.TRACKPART_ATTACHED_PROPERTY] = True # The export writes it without Position again
 							return get_dummy_out(object).matrix_world
 				
 				
@@ -365,7 +375,8 @@ def import_level(path, texture_path, version=2):
 				vert = bm.verts.new(node[0]) if len(node) < 2 else node[1] # Reuse existing bmvert
 				node.append(vert)
 				verts[i] = vert
-			bm.edges.new(verts)
+			if bm.edges.get(verts) is None: # GER_Remp_Race lists three edges twice
+				bm.edges.new(verts)
 		
 		level_collection.objects.link(path_obj)
 		bm.to_mesh(me)
@@ -379,6 +390,7 @@ def import_level(path, texture_path, version=2):
 		#   spline.points[1].co = (node_out.x, node_out.y, node_out.z, 1.0)
 		#path_obj = bpy.data.objects.new(level_name + "_Path", path)
 		#level_collection.objects.link(path_obj)
+	bpy.context.view_layer.update() # Else the last object is still at the origin for scripts
 	return level_collection
 
 def import_level_file(path, texture_path):

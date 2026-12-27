@@ -104,11 +104,11 @@ def write_float16(file, vals, endian="<"):
 def write_double(file, vals, endian="<"):
     __write(file, vals, "d", endian)
     
-def write_string(file, string, extra=True):
-    if extra:
+def write_string(file, string, prepend_size=True):
+    if prepend_size:
         write_u8(file, len(string))
     file.write(bytes(string, "ascii"))
-    if extra:
+    if prepend_size:
         write_u8(file, 0)
 
 def write_vector3(file, vector3):
@@ -120,6 +120,9 @@ def write_vector4(file, vector4):
 def write_matrix_4x4(file, matrix):
     for column in (3, 2, 1, 0):
         write_float(file, (matrix[0][column], matrix[1][column], matrix[2][column]))
+
+# Custom property of a level object that had no Position, as the game attaches it to the DUMMY_OUT of the previous piece
+TRACKPART_ATTACHED_PROPERTY = "madtracks_attached"
 
 def remove_dot_suffix(string):
     """Removes the suffix Blender adds to duplicate names, e.g. 'DUMMY_OUT.001'.

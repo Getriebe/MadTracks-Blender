@@ -81,8 +81,9 @@ class LDLImport:
 		instances_collection = utils.find_child_collection(collection, "_instances")
 		if instances_collection is None:
 			raise Exception("LDL: Level collection '" + collection.name + "' has no _instances child collection")
+		# The world mesh is directly in the level collection
 		candidates = [
-			obj for obj in instances_collection.objects 
+			obj for obj in [*collection.objects, *instances_collection.objects]
 			if obj.instance_collection is not None 
 			and len(obj.instance_collection.all_objects) >= 1
 		]

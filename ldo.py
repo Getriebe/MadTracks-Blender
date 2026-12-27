@@ -417,6 +417,6 @@ def _write_node(file, node):
 	
 	utils.write_u32(file, (node.child_ID, node.parent_ID))
 	if name:
-		utils.write_string(file, name, extra=False)
+		utils.write_string(file, name, prepend_size=False)
 	for child in node.children:
 		_write_node(file, child)
