@@ -62,7 +62,8 @@ The game will read any files placed inside `<GameDirectory>/Data/` first before 
 
 Requirements:
 
-- Meshes must be **triangulated** (Triangulate modifier or *Face &#8594; Triangulate Faces*).
+- Quads and n-gons are triangulated on export, your mesh in Blender stays as it is.
+  To choose the diagonals yourself, triangulate it before (*Face &#8594; Triangulate Faces*).
 - Each mesh needs at least one material, at most **4 UV maps** and at most **1 color attribute**.
 - Materials use the **MadTracks Shader**, a node group whose inputs are the fields of a Mad Tracks material.
   Imported materials have it, and **New MadTracks Material** in the material specials menu (the &#8964; below the material slots) creates one.

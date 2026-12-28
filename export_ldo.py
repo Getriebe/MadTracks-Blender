@@ -307,7 +307,7 @@ class LDOExport:
 				if meOriginal is None: # Skip dummies
 					continue
 				
-				# Work on a copy, split along UV seams. A vertex of the ldo has exactly one UV per map
+				# Work on a copy, split along UV seams and triangulated. A vertex of the ldo has exactly one UV per map
 				me = bpy.data.meshes.new_from_object(object)
 				me.name = object.data.name + "_uv_split"
 				object.data = me
@@ -330,6 +330,12 @@ class LDOExport:
 				bpy.ops.object.select_all(action="DESELECT")
 				object_normal_transfer_source.data = None
 				bpy.data.objects.remove(object_normal_transfer_source)
+				
+				# LDO supports only triangles. After the normal transfer, as that needs the faces of the original
+				if any(poly.loop_total > 3 for poly in me.polygons):
+					triangulate_modifier = object.modifiers.new(name="", type="TRIANGULATE")
+					triangulate_modifier.keep_custom_normals = True
+					bpy.ops.object.modifier_apply(modifier=triangulate_modifier.name)
 				compat.calc_split_normals(me)
 				
 				# In order to export the vertices correctly, it is required to undo any transformation to them
@@ -389,9 +395,6 @@ class LDOExport:
 				
 				index_group_dict = {}
 				for poly in me.polygons:
-					if len(poly.vertices) > 3:
-						raise Exception("ldo format only supports tris")
-					
 					indices = [poly.vertices[0], poly.vertices[1], poly.vertices[2]]
 					material_index = slot_materials[poly.material_index]
 					if material_index is None:
