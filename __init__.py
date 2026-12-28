@@ -13,7 +13,7 @@ from bpy.utils import register_class, unregister_class
 bl_info = {
 	"name": "Mad Tracks Import/Export",
 	"author": "Getriebe",
-	"version": (1, 0, 0),
+	"version": (1, 0, 1),
 	"blender": (3, 4, 0), # oldest version tested
 	"location": "File > Import-Export",
 	"category": "Import-Export",
