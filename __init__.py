@@ -44,8 +44,10 @@ def register():
 	export_list.append(gui.menu_func_export_ldo)
 	export_list.append(gui.menu_func_export_level)
 	bpy.types.MATERIAL_MT_context_menu.append(gui.menu_func_new_material)
+	bpy.app.handlers.depsgraph_update_post.append(shader.correct_changed_image_node_links)
 
 def unregister():
+	bpy.app.handlers.depsgraph_update_post.remove(shader.correct_changed_image_node_links)
 	import_list, export_list = get_import_export_list()
 	import_list.remove(gui.menu_func_import_ldo)
 	import_list.remove(gui.menu_func_import_level)

@@ -73,6 +73,7 @@ class LDOImport:
 				if flags & ldo.Material.FLAG_ENVMAP:
 					shader.reflection_map_node(shader_node).image = load_texture(texture_path, material.envmap)
 					inputs["Reflection Strength"].default_value = material.envmapcoeff
+				shader.correct_image_node_links(mtl)
 				
 				materials.append(mtl)
 				

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The "MadTracks Shader" node group. Its inputs are the material fields of the .ldo format, so the
 Surface panel of a material shows them directly. Images can't be group inputs, so the Image Texture and
-the Environment Texture stay outside the group, connected to "Texture" and "Reflection Map"."""
+the Environment Texture stay outside the group, connected to "Texture" and "Reflection Map" while they have an image."""
 import bpy
+from bpy.app.handlers import persistent
 
 from . import compat
 
@@ -26,6 +27,10 @@ INPUTS = (
 	("Reflection Strength", "NodeSocketFloat",       0.15,                 0.0,  "envmapcoeff, how strongly the reflection map is added"),
 	("Lightmap",            "NodeSocketColor",       (1.0, 1.0, 1.0, 1.0), None, "Connect a lightmap texture of the level. Multiplies the color, not exported"),
 )
+
+# Names of the image nodes, to find them while they aren't connected
+TEXTURE_NODE_NAME = "MadTracks Texture"
+REFLECTION_MAP_NODE_NAME = "MadTracks Reflection Map"
 
 # Alpha below this is written as a byte below 255
 OPAQUE_ALPHA = 254.5 / 255.0
@@ -169,7 +174,7 @@ def build_mt_shader_group():
 
 def setup_mt_material(mtl):
 	"""Replaces the nodes of the material with the MadTracks Shader and sets the material settings it needs.
-	The texture and reflection map nodes are always there, without an image they are not exported.
+	The texture and reflection map nodes are always there, but only connected and exported with an image.
 	Returns the group node"""
 	mtl.use_nodes = True
 	nodes, links = mtl.node_tree.nodes, mtl.node_tree.links
@@ -194,11 +199,9 @@ def has_settings(mtl):
 	return mtl.use_backface_culling and compat.has_transparent_settings(mtl)
 
 def add_texture_node(mtl, node):
-	nodes, links = mtl.node_tree.nodes, mtl.node_tree.links
-	texture = nodes.new("ShaderNodeTexImage")
+	texture = mtl.node_tree.nodes.new("ShaderNodeTexImage")
+	texture.name = texture.label = TEXTURE_NODE_NAME
 	texture.location = (-350, 150)
-	links.new(node.inputs["Texture"], texture.outputs["Color"])
-	links.new(node.inputs["Texture Alpha"], texture.outputs["Alpha"])
 	return texture
 
 def add_reflection_map_node(mtl, node):
@@ -207,27 +210,60 @@ def add_reflection_map_node(mtl, node):
 	coordinates = nodes.new("ShaderNodeTexCoord")
 	coordinates.location = (-550, -250)
 	environment = nodes.new("ShaderNodeTexEnvironment")
+	environment.name = environment.label = REFLECTION_MAP_NODE_NAME
 	environment.projection = 'MIRROR_BALL'
 	environment.location = (-350, -200)
 	links.new(environment.inputs["Vector"], coordinates.outputs["Reflection"])
-	links.new(node.inputs["Reflection Map"], environment.outputs["Color"])
 	return environment
 
-def linked_image_node(node, input_name, node_type):
-	"""The node of node_type connected to an input of the group node, or None"""
+def find_image_node(node, input_name, node_type, node_name):
+	"""The node of node_type connected to an input of the group node. If nothing is connected, the one named node_name.
+	None if it was removed by hand"""
 	socket = node.inputs[input_name]
-	if not socket.is_linked:
-		return None
-	linked = socket.links[0].from_node
-	return linked if linked.bl_idname == node_type else None
+	image_node = socket.links[0].from_node if socket.is_linked else node.id_data.nodes.get(node_name)
+	return image_node if image_node is not None and image_node.bl_idname == node_type else None
 
 def texture_node(node):
-	"""The Image Texture on the Texture input of the group node, or None if it was removed by hand"""
-	return linked_image_node(node, "Texture", "ShaderNodeTexImage")
+	"""The Image Texture for the Texture input of the group node"""
+	return find_image_node(node, "Texture", "ShaderNodeTexImage", TEXTURE_NODE_NAME)
 
 def reflection_map_node(node):
-	"""The Environment Texture on the Reflection Map input of the group node, or None if it was removed by hand"""
-	return linked_image_node(node, "Reflection Map", "ShaderNodeTexEnvironment")
+	"""The Environment Texture for the Reflection Map input of the group node"""
+	return find_image_node(node, "Reflection Map", "ShaderNodeTexEnvironment", REFLECTION_MAP_NODE_NAME)
+
+def correct_image_node_links(mtl):
+	"""Connects the image nodes that have an image and disconnects the others. Blender draws a node without an image
+	as magenta or black, while an input without a node has a neutral default"""
+	node = find_mt_shader_node(mtl)
+	if node is None:
+		return
+	links = mtl.node_tree.links
+	for image_node, node_name, outputs in (
+			(texture_node(node), TEXTURE_NODE_NAME, {"Texture": "Color", "Texture Alpha": "Alpha"}),
+			(reflection_map_node(node), REFLECTION_MAP_NODE_NAME, {"Reflection Map": "Color"})):
+		if image_node is None:
+			continue
+		connected = node.inputs[next(iter(outputs))].is_linked
+		if connected == (image_node.image is not None):
+			continue
+		for input_name, output_name in outputs.items():
+			socket = node.inputs[input_name]
+			if not connected and not socket.is_linked:
+				links.new(socket, image_node.outputs[output_name])
+			elif connected and socket.is_linked and socket.links[0].from_node == image_node:
+				links.remove(socket.links[0])
+		image_node.name = node_name # To find it again, also if it was added by hand
+
+@persistent
+def correct_changed_image_node_links(scene, depsgraph):
+	"""Handler for depsgraph_update_post, so it also runs when an image is picked or removed.
+	Blender reports only the node tree and not the material, if the image node isn't connected"""
+	node_trees = {update.id.original for update in depsgraph.updates if isinstance(update.id, bpy.types.ShaderNodeTree)}
+	if not node_trees:
+		return
+	for mtl in bpy.data.materials:
+		if mtl.library is None and mtl.node_tree in node_trees:
+			correct_image_node_links(mtl)
 
 def find_mt_shader_node(mtl):
 	"""The MadTracks Shader connected to the Surface of the material, or None"""

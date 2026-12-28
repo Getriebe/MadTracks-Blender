@@ -93,6 +93,38 @@ def test_image_nodes_are_always_there(madtracks_material):
 	assert texture is not None and texture.image is None
 	assert environment is not None and environment.image is None and environment.projection == 'MIRROR_BALL'
 
+def test_image_nodes_are_connected_with_an_image(registered, madtracks_material):
+	"""Without an image Blender draws them magenta or black. The handler reacts to picking and removing an image"""
+	from io_scene_madtracks import shader
+	mtl, node = madtracks_material
+	mesh = bpy.data.meshes.new("Uses the material")
+	mesh.materials.append(mtl)
+	bpy.context.scene.collection.objects.link(bpy.data.objects.new("Uses the material", mesh))
+	def connected():
+		return [node.inputs[name].is_linked for name in ("Texture", "Texture Alpha", "Reflection Map")]
+	bpy.context.view_layer.update() # Else the first image would be noticed because of the new object
+	assert not any(connected())
+	texture, environment = shader.texture_node(node), shader.reflection_map_node(node)
+	image = bpy.data.images.new("Image", 4, 4)
+	for texture_image, environment_image in ((image, None), (image, image), (None, image), (None, None)):
+		texture.image, environment.image = texture_image, environment_image
+		bpy.context.view_layer.update()
+		assert connected() == [texture_image is not None, texture_image is not None, environment_image is not None]
+		assert shader.texture_node(node) == texture and shader.reflection_map_node(node) == environment
+
+def test_empty_image_nodes_of_older_files_are_disconnected(registered, madtracks_material):
+	"""They were always connected and had no special name. Another node on the input stays"""
+	from io_scene_madtracks import shader
+	mtl, node = madtracks_material
+	nodes, links = mtl.node_tree.nodes, mtl.node_tree.links
+	texture, rgb = shader.texture_node(node), nodes.new("ShaderNodeRGB")
+	texture.name = "Image Texture"
+	links.new(node.inputs["Texture"], texture.outputs["Color"])
+	links.new(node.inputs["Reflection Map"], rgb.outputs["Color"])
+	shader.correct_image_node_links(mtl)
+	assert not node.inputs["Texture"].is_linked and shader.texture_node(node) == texture
+	assert node.inputs["Reflection Map"].links[0].from_node == rgb
+
 def test_apply_settings(registered):
 	from io_scene_madtracks import shader
 	mtl = bpy.data.materials.new("Picked by hand")

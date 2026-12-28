@@ -116,18 +116,16 @@ def principled_material_fields(mtl):
 
 def get_mt_shader_material_fields(node):
 	"""Fields of a material whose Surface is the MadTracks Shader. Values are read from its inputs, links are ignored,
-	except for the Image Texture on Texture and the Environment Texture on Reflection Map.
+	except for the Image Texture on Texture and the Environment Texture on Reflection Map, see shader.py.
 	Returns (flags, color1, texture, specularity, emissive_strength, envmapcoeff, envmap)"""
-	def linked_node(socket):
-		return socket.links[0].from_node if socket.is_linked else None
 	inputs = node.inputs
 	flags = 0
 	color1 = texture = specularity = emissive_strength = envmapcoeff = envmap = None
 	if shader.is_on(inputs["Use Color"]):
 		flags |= ldo.Material.FLAG_COLORED1
 		color1 = color_to_bytes(inputs["Color"].default_value)
-	texture_node = linked_node(inputs["Texture"])
-	if texture_node is not None and texture_node.bl_idname == "ShaderNodeTexImage" and texture_node.image is not None:
+	texture_node = shader.texture_node(node)
+	if texture_node is not None and texture_node.image is not None:
 		flags |= ldo.Material.FLAG_TEXTURED
 		texture = image_base_name(texture_node.image)
 	# FLAG_TRANSPARENT is set by Alpha Blend+Cut, or by an alpha below 1. Like a Principled BSDF, the alpha below 1
@@ -144,8 +142,8 @@ def get_mt_shader_material_fields(node):
 	if inputs["Highlight Exponent"].default_value > 0.0:
 		flags |= ldo.Material.FLAG_SPECULAR
 		specularity = inputs["Highlight Exponent"].default_value
-	environment_node = linked_node(inputs["Reflection Map"])
-	if environment_node is not None and environment_node.bl_idname == "ShaderNodeTexEnvironment" and environment_node.image is not None:
+	environment_node = shader.reflection_map_node(node)
+	if environment_node is not None and environment_node.image is not None:
 		flags |= ldo.Material.FLAG_ENVMAP
 		envmap = image_base_name(environment_node.image)
 		envmapcoeff = inputs["Reflection Strength"].default_value

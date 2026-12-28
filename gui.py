@@ -297,7 +297,7 @@ class PanelMadTracksMaterial(bpy.types.Panel):
 	def draw_image(self, layout, image_node, node_label):
 		"""Image picker of the node. Without an image, the material is exported without it"""
 		if image_node is None:
-			layout.label(text=f"No {node_label} connected", icon='ERROR')
+			layout.label(text=f"No {node_label} found", icon='ERROR')
 			return False
 		layout.template_ID(image_node, "image", new="image.new", open="image.open")
 		return image_node.image is not None
